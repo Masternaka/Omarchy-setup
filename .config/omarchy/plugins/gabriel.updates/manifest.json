@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "id": "gabriel.updates",
+  "name": "System Updates",
+  "version": "1.2.0",
+  "author": "gabriel",
+  "description": "Checks for pending Arch, AUR, and Flatpak updates",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "System Updates",
+    "description": "Checks for pending Arch, AUR, and Flatpak updates",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "centerEnd",
+    "defaults": {
+      "intervalMinutes": 120,
+      "checkArch": true,
+      "checkAur": true,
+      "checkFlatpak": true,
+      "showCount": true,
+      "hideWhenEmpty": true,
+      "notify": false,
+      "colorByCount": false,
+      "refreshOnReconnect": true,
+      "showNews": true,
+      "importantOnly": true,
+      "notifyNews": true,
+      "hideRead": true,
+      "warnManual": true,
+      "newsLimit": 5
+    },
+    "schema": [
+      {
+        "key": "intervalMinutes",
+        "label": "Intervalle (min)",
+        "defaultValue": 120,
+        "type": "integer",
+        "min": 15,
+        "max": 1440,
+        "step": 15
+      },
+      {
+        "key": "checkArch",
+        "label": "Dépôts Arch",
+        "defaultValue": true,
+        "type": "boolean"
+      },
+      {
+        "key": "checkAur",
+        "label": "AUR",
+        "defaultValue": true,
+        "type": "boolean"
+      },
+      {
+        "key": "checkFlatpak",
+        "label": "Flatpak",
+        "defaultValue": true,
+        "type": "boolean"
+      },
+      {
+        "key": "showCount",
+        "label": "Afficher le nombre",
+        "defaultValue": true,
+        "type": "boolean"
+      },
+      {
+        "key": "hideWhenEmpty",
+        "label": "Masquer si à jour",
+        "defaultValue": true,
+        "type": "boolean"
+      },
+      {
+        "key": "notify",
+        "label": "Nouvelles mises à jour",
+        "defaultValue": false,
+        "type": "boolean"
+      },
+      {
+        "key": "colorByCount",
+        "label": "Couleur selon le nombre",
+        "defaultValue": false,
+        "type": "boolean"
+      },
+      {
+        "key": "refreshOnReconnect",
+        "label": "Vérifier à la reconnexion",
+        "defaultValue": true,
+        "type": "boolean"
+      },
+      {
+        "key": "showNews",
+        "label": "Actualités Arch Linux",
+        "defaultValue": true,
+        "type": "boolean"
+      },
+      {
+        "key": "importantOnly",
+        "label": "Annonces importantes seules",
+        "defaultValue": true,
+        "type": "boolean"
+      },
+      {
+        "key": "notifyNews",
+        "label": "Notifier les annonces",
+        "defaultValue": true,
+        "type": "boolean"
+      },
+      {
+        "key": "hideRead",
+        "label": "Masquer les annonces lues",
+        "defaultValue": true,
+        "type": "boolean"
+      },
+      {
+        "key": "warnManual",
+        "label": "Avertir avant mise à jour",
+        "defaultValue": true,
+        "type": "boolean"
+      },
+      {
+        "key": "newsLimit",
+        "label": "Nombre d’annonces",
+        "defaultValue": 5,
+        "type": "integer",
+        "min": 1,
+        "max": 10,
+        "step": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "gabriel.alttab",
+  "name": "Alt+Tab",
+  "version": "1.1.0",
+  "author": "gabriel",
+  "description": "Sélecteur de fenêtres sur tous les écrans",
+  "kinds": ["overlay"],
+  "keepLoaded": true,
+  "entryPoints": {"overlay": "HorizontalSwitcher.qml"}
+}

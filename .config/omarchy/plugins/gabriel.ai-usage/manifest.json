@@ -1,0 +1,241 @@
+{
+  "schemaVersion": 1,
+  "id": "gabriel.ai-usage",
+  "name": "AI Usage",
+  "version": "1.2.0",
+  "author": "gabriel",
+  "description": "Shows Codex, Claude, Gemini, and DeepSeek usage in the bar with customizable preferences",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "AI Usage",
+    "description": "Shows Codex, Claude, Gemini, and DeepSeek usage in the bar with customizable preferences",
+    "category": "AI",
+    "allowMultiple": false,
+    "defaultSection": "center",
+    "defaults": {
+      "barDisplay": "Active",
+      "barMetric": "Both (5h & 7d)",
+      "barFormat": "Compact",
+      "popupOnClick": true,
+      "barIcon": "robot",
+      "barLabelStyle": "Short",
+      "barSeparator": " · ",
+      "providerOrder": "codex,claude,gemini,deepseek",
+      "showCodex": true,
+      "showClaude": true,
+      "showGemini": true,
+      "showDeepseek": true,
+      "barCodex": true,
+      "barClaude": true,
+      "barGemini": true,
+      "barDeepseek": true,
+      "cardDensity": "Detailed",
+      "colorMode": "Theme",
+      "showProgressBars": true,
+      "showResetTime": true,
+      "showQuota5h": true,
+      "showQuotaWeekly": true,
+      "showUnconfigured": true,
+      "showTodayTokens": true,
+      "refreshIntervalSec": 300,
+      "warningThreshold": 75,
+      "criticalThreshold": 90
+    },
+    "schema": [
+      {
+        "key": "barDisplay",
+        "type": "enum",
+        "label": "Bar display",
+        "options": ["Active", "All", "Highest", "Icon only"],
+        "defaultValue": "Active",
+        "description": "What to show directly on the bar"
+      },
+      {
+        "key": "barMetric",
+        "type": "enum",
+        "label": "Bar quota window",
+        "options": ["Session (5h)", "Weekly (7d)", "Both (5h & 7d)"],
+        "defaultValue": "Both (5h & 7d)",
+        "description": "Which subscription quota percentages to display in the bar"
+      },
+      {
+        "key": "barFormat",
+        "type": "enum",
+        "label": "Bar quota format",
+        "options": ["Compact", "Labeled", "Bars"],
+        "defaultValue": "Compact",
+        "description": "Compact (12%/4%), Labeled (5h:12% 7d:4%), or mini Bars"
+      },
+      {
+        "key": "popupOnClick",
+        "type": "boolean",
+        "label": "Open popup menu on left click",
+        "defaultValue": true,
+        "description": "When off, left click refreshes without opening the popup menu (right click opens preferences)"
+      },
+      {
+        "key": "barIcon",
+        "type": "enum",
+        "label": "Bar icon",
+        "options": ["robot", "brain", "spark", "code", "none"],
+        "defaultValue": "robot",
+        "description": "Icon displayed before the bar text"
+      },
+      {
+        "key": "barLabelStyle",
+        "type": "enum",
+        "label": "Bar label style",
+        "options": ["Short", "Full", "Minimal"],
+        "defaultValue": "Short",
+        "description": "Provider name format in the bar (Cdx / Codex / C)"
+      },
+      {
+        "key": "barSeparator",
+        "type": "enum",
+        "label": "Bar separator",
+        "options": [" · ", " | ", " / ", "  "],
+        "defaultValue": " · ",
+        "description": "Separator between providers in the bar"
+      },
+      {
+        "key": "providerOrder",
+        "type": "string",
+        "label": "Provider order",
+        "defaultValue": "codex,claude,gemini,deepseek",
+        "description": "Comma-separated order: codex,claude,gemini,deepseek"
+      },
+      {
+        "key": "showCodex",
+        "type": "boolean",
+        "label": "Show Codex",
+        "defaultValue": true
+      },
+      {
+        "key": "showClaude",
+        "type": "boolean",
+        "label": "Show Claude",
+        "defaultValue": true
+      },
+      {
+        "key": "showGemini",
+        "type": "boolean",
+        "label": "Show Gemini",
+        "defaultValue": true
+      },
+      {
+        "key": "showDeepseek",
+        "type": "boolean",
+        "label": "Show DeepSeek",
+        "defaultValue": true
+      },
+      {
+        "key": "barCodex",
+        "type": "boolean",
+        "label": "Show Codex directly in bar",
+        "defaultValue": true
+      },
+      {
+        "key": "barClaude",
+        "type": "boolean",
+        "label": "Show Claude directly in bar",
+        "defaultValue": true
+      },
+      {
+        "key": "barGemini",
+        "type": "boolean",
+        "label": "Show Gemini directly in bar",
+        "defaultValue": true
+      },
+      {
+        "key": "barDeepseek",
+        "type": "boolean",
+        "label": "Show DeepSeek directly in bar",
+        "defaultValue": true
+      },
+      {
+        "key": "cardDensity",
+        "type": "enum",
+        "label": "Card layout",
+        "options": ["Detailed", "Compact"],
+        "defaultValue": "Detailed",
+        "description": "Detailed cards or compact one-line rows in the popup"
+      },
+      {
+        "key": "colorMode",
+        "type": "enum",
+        "label": "Color style",
+        "options": ["Theme", "Brand"],
+        "defaultValue": "Theme",
+        "description": "Use Omarchy theme accent or provider brand colors"
+      },
+      {
+        "key": "showProgressBars",
+        "type": "boolean",
+        "label": "Show progress bars",
+        "defaultValue": true
+      },
+      {
+        "key": "showResetTime",
+        "type": "boolean",
+        "label": "Show reset countdown",
+        "defaultValue": true
+      },
+      {
+        "key": "showQuota5h",
+        "type": "boolean",
+        "label": "Show 5h quota in popup",
+        "defaultValue": true
+      },
+      {
+        "key": "showQuotaWeekly",
+        "type": "boolean",
+        "label": "Show weekly (7d) quota in popup",
+        "defaultValue": true
+      },
+      {
+        "key": "showUnconfigured",
+        "type": "boolean",
+        "label": "Show unconfigured providers in popup",
+        "defaultValue": true
+      },
+      {
+        "key": "showTodayTokens",
+        "type": "boolean",
+        "label": "Show today's token usage",
+        "defaultValue": true
+      },
+      {
+        "key": "refreshIntervalSec",
+        "type": "integer",
+        "label": "Refresh interval (seconds)",
+        "min": 30,
+        "max": 3600,
+        "step": 30,
+        "defaultValue": 300
+      },
+      {
+        "key": "warningThreshold",
+        "type": "integer",
+        "label": "Warning threshold (%)",
+        "min": 20,
+        "max": 95,
+        "step": 5,
+        "defaultValue": 75
+      },
+      {
+        "key": "criticalThreshold",
+        "type": "integer",
+        "label": "Critical threshold (%)",
+        "min": 50,
+        "max": 100,
+        "step": 5,
+        "defaultValue": 90
+      }
+    ]
+  }
+}

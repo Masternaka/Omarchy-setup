@@ -1,0 +1,68 @@
+{
+    "github.copilot.enable": {
+        "*": true,
+        "plaintext": true,
+        "scminput": true,
+        "json": true,
+        "css": true,
+        "c++": true,
+        "python": true,
+        "markdown": false
+    },
+    "workbench.startupEditor": "none",
+    "git.confirmSync": false,
+    "claudeCode.preferredLocation": "panel",
+    "diffEditor.codeLens": true,
+    "git.openRepositoryInParentFolders": "never",
+    "editor.minimap.maxColumn": 200,
+    "gitlab.duoCodeSuggestions.enabled": false,
+    "gitlab.duoAgentPlatform.enabled": false,
+    "gitlab.duoChat.enabled": false,
+    "vsicons.dontShowNewVersionMessage": true,
+    "update.showReleaseNotes": false,
+    "terminal.integrated.commandsToSkipShell": [
+        "kilo-code.new.agentManagerOpen",
+        "kilo-code.new.agentManager.showTerminal",
+        "kilo-code.new.agentManager.runScript",
+        "kilo-code.new.agentManager.previousTerminal",
+        "kilo-code.new.agentManager.nextTerminal"
+    ],
+    "markdown-preview-github-styles.colorTheme": "dark",
+    "kilo-code.new.autocomplete.enableAutoTrigger": false,
+    "editor.fontSize": 14,
+    "workbench.colorTheme": "Catppuccin Mocha",
+    "workbench.iconTheme": "material-icon-theme",
+    "kilo-code.new.autocomplete.provider": "kilo",
+    "kilo-code.new.autocomplete.model": "mistralai/codestral-2508",
+    "kilo-code.new.agentWorkStyle": "skipped",
+    "kilo-code.new.showTaskTimeline": true,
+    "[markdown]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+    },
+    "redhat.telemetry.enabled": false,
+    "chatgpt.localeOverride": "fr-CA",
+    "kilo-code.new.languageCommitMessage": "fr",
+    "makefile.configureOnOpen": true,
+    "git.autofetch": true,
+    "github.copilot.chat.commitMessageGeneration.instructions": [
+    {
+    "text": "Génère toujours les messages de commit en français."
+    },
+    {
+        "text": "Le titre doit être une courte phrase résumant le changement."
+    },
+    {
+        "text": "La description doit expliquer clairement la raison du changement, être courte et en français."
+    }
+    ],
+    "editor.accessibilitySupport": "off",
+    "gitlab.keybindingHints.enabled": false,
+    "gitlab.duo.enabledWithoutGitlabProject": false,
+    "gitlab.duoCodeSuggestions.openTabsContext": false,
+    "gitlab.real-timeSecurityScan.scanFileOnSave": false,
+    "gitlab.branchProtection": false,
+    "gitlab.showClosedMergeRequests": false,
+    "chat.viewSessions.orientation": "stacked",
+    "workbench.secondarySideBar.showLabels": false,
+    "claudeCode.newLook": true
+}

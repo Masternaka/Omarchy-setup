@@ -1,0 +1,6 @@
+#!/bin/bash
+state="$HOME/.local/state/omarchy"
+[[ -s $state/personal-wallpaper ]] || exit 0
+IFS= read -r image < "$state/personal-wallpaper"
+[[ -f $image && ! $image -ef $state/current/background ]] || exit 0
+exec omarchy theme bg set "$image"
