@@ -16,7 +16,12 @@ def check(source, args):
                               timeout=TIMEOUT_SECS, check=False)
     except (OSError, subprocess.SubprocessError, UnicodeError):
         return {"error": True}
-    if proc.returncode and not (source == "arch" and proc.returncode == 2):
+    no_updates = (
+        (source == "arch" and proc.returncode == 2)
+        or (source == "aur" and proc.returncode == 1
+            and not proc.stdout.strip() and not proc.stderr.strip())
+    )
+    if proc.returncode and not no_updates:
         return {"error": True}
     items = []
     for line in proc.stdout.splitlines():

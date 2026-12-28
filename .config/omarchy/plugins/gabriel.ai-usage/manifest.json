@@ -22,7 +22,9 @@
       "barMetric": "Both (5h & 7d)",
       "barFormat": "Compact",
       "popupOnClick": true,
-      "barIcon": "robot",
+      "barIcon": "none",
+      "showProviderLogos": true,
+      "showBarValues": true,
       "barLabelStyle": "Short",
       "barSeparator": " · ",
       "providerOrder": "codex,claude,gemini,deepseek",
@@ -83,16 +85,30 @@
         "type": "enum",
         "label": "Bar icon",
         "options": ["robot", "brain", "spark", "code", "none"],
-        "defaultValue": "robot",
+        "defaultValue": "none",
         "description": "Icon displayed before the bar text"
+      },
+      {
+        "key": "showProviderLogos",
+        "type": "boolean",
+        "label": "Show provider logos",
+        "defaultValue": true,
+        "description": "Show provider brand logos next to their names"
+      },
+      {
+        "key": "showBarValues",
+        "type": "boolean",
+        "label": "Show usage values in bar",
+        "defaultValue": true,
+        "description": "Display quota percentages or balance next to each provider in the bar"
       },
       {
         "key": "barLabelStyle",
         "type": "enum",
         "label": "Bar label style",
-        "options": ["Short", "Full", "Minimal"],
+        "options": ["Short", "Full", "Minimal", "None"],
         "defaultValue": "Short",
-        "description": "Provider name format in the bar (Cdx / Codex / C)"
+        "description": "Provider name format in the bar (Cdx / Codex / C / logo only)"
       },
       {
         "key": "barSeparator",

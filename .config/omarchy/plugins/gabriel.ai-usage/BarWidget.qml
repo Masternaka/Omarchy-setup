@@ -31,7 +31,9 @@ BarWidget {
   readonly property string barMetric: String(localOverrides.barMetric !== undefined ? localOverrides.barMetric : root.setting("barMetric", "Both (5h & 7d)"))
   readonly property string barFormat: String(localOverrides.barFormat !== undefined ? localOverrides.barFormat : root.setting("barFormat", "Compact"))
   readonly property bool popupOnClick: Boolean(localOverrides.popupOnClick !== undefined ? localOverrides.popupOnClick : root.setting("popupOnClick", true))
-  readonly property string barIcon: String(localOverrides.barIcon !== undefined ? localOverrides.barIcon : root.setting("barIcon", "robot"))
+  readonly property string barIcon: String(localOverrides.barIcon !== undefined ? localOverrides.barIcon : root.setting("barIcon", "none"))
+  readonly property bool showProviderLogos: Boolean(localOverrides.showProviderLogos !== undefined ? localOverrides.showProviderLogos : root.setting("showProviderLogos", true))
+  readonly property bool showBarValues: Boolean(localOverrides.showBarValues !== undefined ? localOverrides.showBarValues : root.setting("showBarValues", true))
   readonly property string barLabelStyle: String(localOverrides.barLabelStyle !== undefined ? localOverrides.barLabelStyle : root.setting("barLabelStyle", "Short"))
   readonly property string barSeparator: String(localOverrides.barSeparator !== undefined ? localOverrides.barSeparator : root.setting("barSeparator", " · "))
   readonly property string providerOrder: String(localOverrides.providerOrder !== undefined ? localOverrides.providerOrder : root.setting("providerOrder", "codex,claude,gemini,deepseek"))
@@ -91,6 +93,8 @@ BarWidget {
       barFormat: true,
       popupOnClick: true,
       barIcon: true,
+      showProviderLogos: true,
+      showBarValues: true,
       barLabelStyle: true,
       barSeparator: true,
       providerOrder: true,
@@ -128,7 +132,9 @@ BarWidget {
       barMetric: "Both (5h & 7d)",
       barFormat: "Compact",
       popupOnClick: true,
-      barIcon: "robot",
+      barIcon: "none",
+      showProviderLogos: true,
+      showBarValues: true,
       barLabelStyle: "Short",
       barSeparator: " · ",
       providerOrder: "codex,claude,gemini,deepseek",
@@ -221,6 +227,7 @@ BarWidget {
   function labelStyleLabel(style) {
     if (style === "Full") return strings.t("labelFull")
     if (style === "Minimal") return strings.t("labelMinimal")
+    if (style === "None") return strings.t("labelNone")
     return strings.t("labelShort")
   }
 
@@ -240,6 +247,7 @@ BarWidget {
   }
 
   function providerBarLabel(p) {
+    if (root.barLabelStyle === "None") return ""
     if (root.barLabelStyle === "Full") return p.name
     if (root.barLabelStyle === "Minimal") {
       if (p.id === "codex") return "X"
@@ -249,6 +257,15 @@ BarWidget {
       return p.short.slice(0, 1)
     }
     return p.short
+  }
+
+  function formatBarEntryText(p, valText) {
+    var lbl = root.providerBarLabel(p)
+    var val = root.showBarValues ? valText : ""
+    if (lbl.length > 0 && val.length > 0) return lbl + " " + val
+    if (lbl.length > 0) return lbl
+    if (val.length > 0) return val
+    return root.showProviderLogos ? "" : p.short
   }
 
   function providerEnabled(id) {
@@ -394,6 +411,17 @@ BarWidget {
     return Commons.Color.accent
   }
 
+  function providerLogoSource(id, surfaceColor) {
+    if (id === "codex") {
+      var isLight = Util.luminance(surfaceColor || Commons.Color.background) >= 0.5
+      return Qt.resolvedUrl(isLight ? "assets/codex-light.svg" : "assets/codex.svg")
+    }
+    if (id === "claude") return Qt.resolvedUrl("assets/claude.svg")
+    if (id === "gemini") return Qt.resolvedUrl("assets/gemini.svg")
+    if (id === "deepseek") return Qt.resolvedUrl("assets/deepseek.svg")
+    return ""
+  }
+
   function providerAccentColor(id, sev) {
     if (sev === "critical") return Commons.Color.urgent
     if (sev === "high" || sev === "mid") return Commons.Color.warning
@@ -501,11 +529,8 @@ BarWidget {
     return false
   }
 
-  readonly property string barSummary: {
-    var glyph = root.iconGlyph(root.barIcon)
-    var prefix = glyph.length > 0 ? (glyph + " ") : ""
-
-    if (root.barDisplay === "Icon only") return glyph.length > 0 ? glyph : "󰚩"
+  readonly property var barEntries: {
+    if (root.barDisplay === "Icon only") return []
 
     if (root.barDisplay === "Highest") {
       var best = null
@@ -516,26 +541,40 @@ BarWidget {
         var hm = root.pickBarMetric(hp)
         if (!hm) continue
         var hText = root.formatBarMetricValue(hp)
-        if (hm.percent > bestPct) {
+        if (hm.percent > bestPct || best === null) {
           bestPct = hm.percent
-          best = root.providerBarLabel(hp) + " " + hText
-        } else if (best === null) {
-          best = root.providerBarLabel(hp) + " " + hText
+          best = { id: hp.id, text: root.formatBarEntryText(hp, hText) }
         }
       }
-      return best ? (prefix + best) : (glyph.length > 0 ? glyph : "—")
+      return best ? [best] : []
     }
 
-    var parts = []
+    var out = []
     for (var i = 0; i < root.enabledProviders.length; i++) {
       var p = root.enabledProviders[i]
       if (!root.providerInBar(p.id)) continue
       if (p.status === "ready") {
         var valText = root.formatBarMetricValue(p)
-        if (valText.length > 0) parts.push(root.providerBarLabel(p) + " " + valText)
+        if (valText.length > 0 || !root.showBarValues) {
+          out.push({ id: p.id, text: root.formatBarEntryText(p, valText) })
+        }
       } else if (root.barDisplay === "All") {
-        parts.push(root.providerBarLabel(p) + " —")
+        out.push({ id: p.id, text: root.formatBarEntryText(p, "—") })
       }
+    }
+    return out
+  }
+
+  readonly property string barSummary: {
+    var glyph = root.iconGlyph(root.barIcon)
+    var prefix = glyph.length > 0 ? (glyph + " ") : ""
+
+    if (root.barDisplay === "Icon only") return glyph.length > 0 ? glyph : "󰚩"
+
+    var parts = []
+    for (var i = 0; i < root.barEntries.length; i++) {
+      var t = root.barEntries[i].text
+      parts.push(t.length > 0 ? t : root.providerDisplayName(root.barEntries[i].id))
     }
     if (parts.length === 0) return glyph.length > 0 ? glyph : "—"
     return prefix + parts.join(root.barSeparator)
@@ -615,6 +654,9 @@ BarWidget {
     anchors.fill: parent
     bar: root.bar
     text: root.barSummary
+    labelVisible: button.vertical || root.barEntries.length === 0
+    hasVisualContent: true
+    fixedWidth: labelVisible ? -1 : Math.max(12, barContentRow.implicitWidth + scaledHorizontalMargin * 2)
     active: root.hasCritical
     tooltipText: root.tooltipSummary
     onPressed: function(mouseButton) {
@@ -631,6 +673,81 @@ BarWidget {
         } else {
           root.popupOpen = !root.popupOpen
           if (!root.popupOpen) root.prefsOpen = false
+        }
+      }
+    }
+
+    Row {
+      id: barContentRow
+      visible: !button.labelVisible
+      anchors.centerIn: parent
+      spacing: 0
+      scale: button.pressScale
+
+      readonly property color textColor: button.active && button.useActiveColor ? button.activeColor : button.foreground
+      readonly property real logoSize: Math.round(button.fontSize * 0.95)
+
+      Text {
+        visible: root.iconGlyph(root.barIcon).length > 0
+        anchors.verticalCenter: parent.verticalCenter
+        textFormat: Text.PlainText
+        text: root.iconGlyph(root.barIcon) + " "
+        color: barContentRow.textColor
+        font.family: button.fontFamily
+        font.pixelSize: button.fontSize
+        renderType: Text.NativeRendering
+      }
+
+      Repeater {
+        model: root.barEntries
+
+        Row {
+          required property var modelData
+          required property int index
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: 0
+
+          Text {
+            visible: index > 0
+            anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText
+            text: root.barSeparator
+            color: barContentRow.textColor
+            font.family: button.fontFamily
+            font.pixelSize: button.fontSize
+            renderType: Text.NativeRendering
+          }
+
+          Image {
+            id: barEntryLogo
+            anchors.verticalCenter: parent.verticalCenter
+            width: barContentRow.logoSize
+            height: barContentRow.logoSize
+            sourceSize.width: Math.ceil(barContentRow.logoSize * 2)
+            sourceSize.height: Math.ceil(barContentRow.logoSize * 2)
+            source: root.showProviderLogos ? root.providerLogoSource(modelData.id, Commons.Color.background) : ""
+            fillMode: Image.PreserveAspectFit
+            smooth: true
+            mipmap: true
+            visible: root.showProviderLogos && status === Image.Ready
+          }
+
+          Item {
+            visible: barEntryLogo.visible && modelData.text.length > 0
+            width: Style.space(4)
+            height: 1
+          }
+
+          Text {
+            visible: modelData.text.length > 0
+            anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText
+            text: modelData.text
+            color: barContentRow.textColor
+            font.family: button.fontFamily
+            font.pixelSize: button.fontSize
+            renderType: Text.NativeRendering
+          }
         }
       }
     }
@@ -748,6 +865,21 @@ BarWidget {
               width: parent.width
               spacing: Style.space(6)
 
+              Image {
+                id: providerLogo
+                anchors.verticalCenter: parent.verticalCenter
+                width: Style.space(15)
+                height: Style.space(15)
+                sourceSize.width: Math.ceil(width * 2)
+                sourceSize.height: Math.ceil(height * 2)
+                source: root.showProviderLogos ? root.providerLogoSource(providerBlock.modelData.id, Commons.Color.popups.background) : ""
+                fillMode: Image.PreserveAspectFit
+                smooth: true
+                mipmap: true
+                opacity: providerBlock.modelData.status === "ready" ? 1.0 : 0.65
+                visible: root.showProviderLogos && status === Image.Ready
+              }
+
               Text {
                 id: providerName
                 anchors.verticalCenter: parent.verticalCenter
@@ -775,7 +907,7 @@ BarWidget {
               }
 
               Item {
-                width: Math.max(0, parent.width - providerName.implicitWidth - (providerPlan.visible ? providerPlan.implicitWidth + Style.space(6) : 0) - statusBadge.implicitWidth - Style.space(12))
+                width: Math.max(0, parent.width - (providerLogo.visible ? providerLogo.width + Style.space(6) : 0) - providerName.implicitWidth - (providerPlan.visible ? providerPlan.implicitWidth + Style.space(6) : 0) - statusBadge.implicitWidth - Style.space(12))
                 height: 1
               }
 
@@ -1016,6 +1148,7 @@ BarWidget {
               }
 
               Text {
+                visible: root.barEntries.length === 0
                 width: parent.width
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
@@ -1025,6 +1158,85 @@ BarWidget {
                 font.family: Style.font.family
                 font.pixelSize: Style.font.body
                 font.bold: true
+              }
+
+              Item {
+                visible: root.barEntries.length > 0
+                width: parent.width
+                height: previewRow.implicitHeight
+                clip: true
+
+                Row {
+                  id: previewRow
+                  anchors.centerIn: parent
+                  spacing: 0
+
+                  readonly property real logoSize: Math.round(Style.font.body * 0.95)
+
+                  Text {
+                    visible: root.iconGlyph(root.barIcon).length > 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    textFormat: Text.PlainText
+                    text: root.iconGlyph(root.barIcon) + " "
+                    color: Commons.Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.body
+                    font.bold: true
+                  }
+
+                  Repeater {
+                    model: root.barEntries
+
+                    Row {
+                      required property var modelData
+                      required property int index
+                      anchors.verticalCenter: parent.verticalCenter
+                      spacing: 0
+
+                      Text {
+                        visible: index > 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        textFormat: Text.PlainText
+                        text: root.barSeparator
+                        color: Commons.Color.popups.text
+                        font.family: Style.font.family
+                        font.pixelSize: Style.font.body
+                        font.bold: true
+                      }
+
+                      Image {
+                        id: previewEntryLogo
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: previewRow.logoSize
+                        height: previewRow.logoSize
+                        sourceSize.width: Math.ceil(previewRow.logoSize * 2)
+                        sourceSize.height: Math.ceil(previewRow.logoSize * 2)
+                        source: root.showProviderLogos ? root.providerLogoSource(modelData.id, Commons.Color.popups.background) : ""
+                        fillMode: Image.PreserveAspectFit
+                        smooth: true
+                        mipmap: true
+                        visible: root.showProviderLogos && status === Image.Ready
+                      }
+
+                      Item {
+                        visible: previewEntryLogo.visible && modelData.text.length > 0
+                        width: Style.space(4)
+                        height: 1
+                      }
+
+                      Text {
+                        visible: modelData.text.length > 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        textFormat: Text.PlainText
+                        text: modelData.text
+                        color: Commons.Color.popups.text
+                        font.family: Style.font.family
+                        font.pixelSize: Style.font.body
+                        font.bold: true
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -1232,7 +1444,7 @@ BarWidget {
               spacing: Style.space(4)
 
               Button {
-                width: (parent.width - Style.space(8)) / 3
+                width: (parent.width - Style.space(12)) / 4
                 bordered: true
                 selected: root.barLabelStyle === "Short"
                 text: strings.t("labelShort")
@@ -1240,7 +1452,7 @@ BarWidget {
               }
 
               Button {
-                width: (parent.width - Style.space(8)) / 3
+                width: (parent.width - Style.space(12)) / 4
                 bordered: true
                 selected: root.barLabelStyle === "Full"
                 text: strings.t("labelFull")
@@ -1248,12 +1460,68 @@ BarWidget {
               }
 
               Button {
-                width: (parent.width - Style.space(8)) / 3
+                width: (parent.width - Style.space(12)) / 4
                 bordered: true
                 selected: root.barLabelStyle === "Minimal"
                 text: strings.t("labelMinimal")
                 onClicked: root.setPref("barLabelStyle", "Minimal")
               }
+
+              Button {
+                width: (parent.width - Style.space(12)) / 4
+                bordered: true
+                selected: root.barLabelStyle === "None"
+                text: strings.t("labelNone")
+                onClicked: root.setPref("barLabelStyle", "None")
+              }
+            }
+          }
+
+          Row {
+            width: parent.width
+            spacing: Style.space(8)
+
+            Text {
+              width: parent.width - provLogosBtn.implicitWidth - Style.space(8)
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              elide: Text.ElideRight
+              text: strings.t("prefProviderLogos")
+              color: Commons.Color.popups.text
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+            }
+
+            Button {
+              id: provLogosBtn
+              bordered: true
+              selected: root.showProviderLogos
+              text: root.showProviderLogos ? strings.t("on") : strings.t("off")
+              onClicked: root.setPref("showProviderLogos", !root.showProviderLogos)
+            }
+          }
+
+          Row {
+            width: parent.width
+            spacing: Style.space(8)
+
+            Text {
+              width: parent.width - barValsBtn.implicitWidth - Style.space(8)
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              elide: Text.ElideRight
+              text: strings.t("prefShowBarValues")
+              color: Commons.Color.popups.text
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+            }
+
+            Button {
+              id: barValsBtn
+              bordered: true
+              selected: root.showBarValues
+              text: root.showBarValues ? strings.t("on") : strings.t("off")
+              onClicked: root.setPref("showBarValues", !root.showBarValues)
             }
           }
 
@@ -1346,9 +1614,23 @@ BarWidget {
               width: cardColumn.width
               spacing: Style.space(5)
 
+              Image {
+                id: orderLogo
+                anchors.verticalCenter: parent.verticalCenter
+                width: Style.space(14)
+                height: Style.space(14)
+                sourceSize.width: Math.ceil(width * 2)
+                sourceSize.height: Math.ceil(height * 2)
+                source: root.providerLogoSource(orderRow.modelData, Commons.Color.popups.background)
+                fillMode: Image.PreserveAspectFit
+                smooth: true
+                mipmap: true
+                opacity: root.providerEnabled(orderRow.modelData) ? 1.0 : 0.45
+              }
+
               Button {
                 id: toggleProvBtn
-                width: orderRow.width - pinBtn.implicitWidth - upBtn.implicitWidth - downBtn.implicitWidth - Style.space(15)
+                width: orderRow.width - orderLogo.width - pinBtn.implicitWidth - upBtn.implicitWidth - downBtn.implicitWidth - Style.space(20)
                 bordered: true
                 leftAlign: true
                 selected: root.providerEnabled(orderRow.modelData)

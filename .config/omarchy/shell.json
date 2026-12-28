@@ -8,15 +8,6 @@
           "formatAlt": "d MMMM 'W'ww yyyy",
           "id": "omarchy.clock",
           "verticalFormat": "HH\n—\nmm"
-        },
-        {
-          "id": "gabriel.ai-usage",
-          "barDisplay": "Active",
-          "barMetric": "Both (5h & 7d)",
-          "barFormat": "Compact",
-          "barLabelStyle": "Full",
-          "barSeparator": " / ",
-          "popupOnClick": true
         }
       ],
       "centerBegin": [
@@ -54,7 +45,31 @@
           "id": "omarchy.weather"
         },
         {
-          "id": "gabriel.updates"
+          "id": "gabriel.updates",
+          "readUrls": [
+            "https://archlinux.org/news/breaking-changes-for-all-users-of-varnish-which-is-renamed-to-vinyl-cache/",
+            "https://archlinux.org/news/kea-1303-6-update-requires-manual-intervention/",
+            "https://archlinux.org/news/iptables-now-defaults-to-the-nft-backend/",
+            "https://archlinux.org/news/active-aur-malicious-packages-incident/",
+            "https://archlinux.org/news/virtualbox-ext-vnc-7212-2-requires-manual-intervention/",
+            "https://archlinux.org/news/mkinitcpio-42-requires-manual-intervention-for-tpm2-based-unlocking-of-luks-devices/",
+            "https://archlinux.org/news/update-to-ca-certificates-mozilla-31311-1-to-prevent-man-in-the-middle-attacks/",
+            "https://archlinux.org/news/update-to-php-8512-andor-php-legacy-8336-to-prevent-remote-code-execution/"
+          ],
+          "checkAur": false,
+          "checkFlatpak": false
+        },
+        {
+          "id": "gabriel.ai-usage",
+          "barDisplay": "Active",
+          "barMetric": "Both (5h & 7d)",
+          "barFormat": "Compact",
+          "barLabelStyle": "Short",
+          "barSeparator": " / ",
+          "popupOnClick": true,
+          "barIcon": "none",
+          "cardDensity": "Detailed",
+          "showProviderLogos": true
         },
         {
           "id": "omarchy.system-update"

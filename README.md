@@ -12,12 +12,12 @@ Il sert à :
 
 | Dossier | Contenu |
 | --- | --- |
-| [`dotfiles/`](dotfiles/README.md) | Configurations du bureau, des applications, des terminaux, des éditeurs et des plugins. |
+| `.config/` | Configurations du bureau, des applications, des terminaux, des éditeurs et des plugins, gérées par liens symboliques avec **OmaDotfiles**. |
 | `scripts/` | Scripts de configuration et de personnalisation. |
 | `docs/` | Guides d’utilisation et procédures de retour arrière. |
 | `tests/` | Contrôles des scripts et de leurs fichiers générés. |
 
-Les fichiers sont préparés et versionnés ici. Leur présence dans le dépôt ne les applique pas à la machine. Les chemins et les liens symboliques doivent être vérifiés avant toute restauration.
+Pour gérer et déployer les dotfiles avec **OmaDotfiles**, pointer le dépôt vers ce dossier (`S` dans OmaDotfiles), puis utiliser `D` (déployer), `C` (commit) et `P` (push).
 
 ## Scripts disponibles
 

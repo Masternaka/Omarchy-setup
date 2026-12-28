@@ -1,0 +1,1 @@
+/home/gabriel/.agents/AGENTS.md
