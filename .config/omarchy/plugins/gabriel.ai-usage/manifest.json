@@ -20,7 +20,7 @@
     "defaults": {
       "barDisplay": "Active",
       "barMetric": "Both (5h & 7d)",
-      "barFormat": "Compact",
+      "barFormat": "Labeled",
       "popupOnClick": true,
       "barIcon": "none",
       "showProviderLogos": true,
@@ -70,7 +70,7 @@
         "type": "enum",
         "label": "Bar quota format",
         "options": ["Compact", "Labeled", "Bars"],
-        "defaultValue": "Compact",
+        "defaultValue": "Labeled",
         "description": "Compact (12%/4%), Labeled (5h:12% 7d:4%), or mini Bars"
       },
       {

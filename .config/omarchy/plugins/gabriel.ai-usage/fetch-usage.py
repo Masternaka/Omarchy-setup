@@ -88,14 +88,16 @@ def short_metric_label(raw_label: str, window_secs: object) -> str:
     return clean_str(raw_label, 24) or "Quota"
 
 
-def extract_reset_detail(detail: str, reset_at: str | None) -> str:
+def extract_reset_info(detail: str, reset_at: str | None) -> tuple[str, str]:
+    delta = format_reset_delta(reset_at)
     if detail:
-        # Keep only the reset part before the first middot for a clean card
         part = detail.split("·")[0].strip()
         if part:
-            return clean_str(part, 40)
-    delta = format_reset_delta(reset_at)
-    return f"Resets in {delta}" if delta else ""
+            m = re.search(r"resets?\s+in\s+(.+)$", part, re.IGNORECASE)
+            if m and not delta:
+                delta = clean_str(m.group(1), 24)
+            return clean_str(part, 40), delta
+    return (f"Resets in {delta}" if delta else ""), delta
 
 
 def read_ai_usagebar() -> dict[str, dict]:
@@ -268,13 +270,14 @@ def parse_usagebar_entry(entry: dict, filter_label: str | None = None) -> dict |
         sev = clean_str(m.get("severity"), 16).lower()
         if sev not in ("low", "mid", "high", "critical"):
             sev = severity_for_percent(pct)
-        detail = extract_reset_detail(str(m.get("detail", "")), m.get("reset_at"))
+        detail, reset_in = extract_reset_info(str(m.get("detail", "")), m.get("reset_at"))
         metrics.append(
             {
                 "label": lbl,
                 "value": val,
                 "percent": pct,
                 "detail": detail,
+                "resetIn": reset_in,
                 "severity": sev,
             }
         )
@@ -320,13 +323,14 @@ def parse_omarchy_limits_cache(prefix: str) -> dict | None:
             pct = -1
         lbl = short_metric_label(str(item.get("label") or item.get("title") or ""), None)
         sev = severity_for_percent(pct)
-        detail = extract_reset_detail("", item.get("resetsAt"))
+        detail, reset_in = extract_reset_info("", item.get("resetsAt"))
         metrics.append(
             {
                 "label": lbl,
                 "value": f"{pct}%" if pct >= 0 else "—",
                 "percent": pct,
                 "detail": detail,
+                "resetIn": reset_in,
                 "severity": sev,
             }
         )

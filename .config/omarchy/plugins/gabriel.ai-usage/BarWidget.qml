@@ -29,7 +29,7 @@ BarWidget {
   // Live customizable preferences (direct bindings avoid Qt6 JS-helper binding loop warnings)
   readonly property string barDisplay: String(localOverrides.barDisplay !== undefined ? localOverrides.barDisplay : root.setting("barDisplay", "Active"))
   readonly property string barMetric: String(localOverrides.barMetric !== undefined ? localOverrides.barMetric : root.setting("barMetric", "Both (5h & 7d)"))
-  readonly property string barFormat: String(localOverrides.barFormat !== undefined ? localOverrides.barFormat : root.setting("barFormat", "Compact"))
+  readonly property string barFormat: String(localOverrides.barFormat !== undefined ? localOverrides.barFormat : root.setting("barFormat", "Labeled"))
   readonly property bool popupOnClick: Boolean(localOverrides.popupOnClick !== undefined ? localOverrides.popupOnClick : root.setting("popupOnClick", true))
   readonly property string barIcon: String(localOverrides.barIcon !== undefined ? localOverrides.barIcon : root.setting("barIcon", "none"))
   readonly property bool showProviderLogos: Boolean(localOverrides.showProviderLogos !== undefined ? localOverrides.showProviderLogos : root.setting("showProviderLogos", true))
@@ -130,7 +130,7 @@ BarWidget {
     var defaults = {
       barDisplay: "Active",
       barMetric: "Both (5h & 7d)",
-      barFormat: "Compact",
+      barFormat: "Labeled",
       popupOnClick: true,
       barIcon: "none",
       showProviderLogos: true,
@@ -305,8 +305,25 @@ BarWidget {
     return blocks[idx]
   }
 
+  function isList(v) {
+    return v !== null && v !== undefined && typeof v.length === "number"
+  }
+
+  function metricLongLabel(lbl) {
+    if (lbl === "5h") return strings.t("window5hLong")
+    if (lbl === "7d") return strings.t("window7dLong")
+    if (lbl === "Balance") return strings.t("balance")
+    return lbl
+  }
+
+  function metricResetText(m) {
+    if (!m) return ""
+    if (m.resetIn && m.resetIn.length > 0) return strings.t("resetsIn").arg(m.resetIn)
+    return m.detail || ""
+  }
+
   function formatBarMetricValue(p) {
-    if (!p || !Array.isArray(p.metrics) || p.metrics.length === 0) return ""
+    if (!p || !isList(p.metrics) || p.metrics.length === 0) return ""
     var m5 = findMetric(p, "5h")
     var m7 = findMetric(p, "7d")
     if (root.barMetric === "Both (5h & 7d)" && m5 && m7) {
@@ -314,7 +331,7 @@ BarWidget {
         return strings.t("metric5h") + ":" + m5.value + " " + strings.t("metric7d") + ":" + m7.value
       }
       if (root.barFormat === "Bars") {
-        return sparkBar(m5.percent) + sparkBar(m7.percent) + " " + m5.value + "/" + m7.value
+        return strings.t("metric5h") + " " + sparkBar(m5.percent) + m5.value + " " + strings.t("metric7d") + " " + sparkBar(m7.percent) + m7.value
       }
       return m5.value + "/" + m7.value
     }
@@ -325,7 +342,8 @@ BarWidget {
       return lbl + ":" + single.value
     }
     if (root.barFormat === "Bars" && single.percent >= 0) {
-      return sparkBar(single.percent) + " " + single.value
+      var bLbl = single.label === "7d" ? strings.t("metric7d") : (single.label === "5h" ? strings.t("metric5h") : "")
+      return (bLbl.length > 0 ? bLbl + " " : "") + sparkBar(single.percent) + " " + single.value
     }
     return single.value
   }
@@ -337,7 +355,7 @@ BarWidget {
   }
 
   function findMetric(p, label) {
-    if (!p || !Array.isArray(p.metrics)) return null
+    if (!p || !isList(p.metrics)) return null
     for (var i = 0; i < p.metrics.length; i++) {
       if (p.metrics[i].label === label) return p.metrics[i]
     }
@@ -345,7 +363,7 @@ BarWidget {
   }
 
   function pickBarMetric(p) {
-    if (!p || !Array.isArray(p.metrics) || p.metrics.length === 0) return null
+    if (!p || !isList(p.metrics) || p.metrics.length === 0) return null
     if (root.barMetric === "Both (5h & 7d)") {
       var m5 = findMetric(p, "5h")
       var m7 = findMetric(p, "7d")
@@ -356,6 +374,7 @@ BarWidget {
           value: m5.value + "/" + m7.value,
           percent: maxPct,
           detail: m5.detail,
+          resetIn: m5.resetIn || "",
           severity: root.effectiveSeverity(maxPct, m5.severity)
         }
       }
@@ -367,7 +386,7 @@ BarWidget {
   }
 
   function visiblePopupMetrics(p) {
-    if (!p || !Array.isArray(p.metrics)) return []
+    if (!p || !isList(p.metrics)) return []
     var out = []
     for (var i = 0; i < p.metrics.length; i++) {
       var m = p.metrics[i]
@@ -430,7 +449,7 @@ BarWidget {
   }
 
   function sanitizeMetrics(arr) {
-    if (!Array.isArray(arr)) return []
+    if (!isList(arr)) return []
     var out = []
     var limit = Math.min(arr.length, 4)
     for (var i = 0; i < limit; i++) {
@@ -446,6 +465,7 @@ BarWidget {
         value: plainSafe(m.value, 24),
         percent: pct,
         detail: plainSafe(m.detail, 48),
+        resetIn: plainSafe(m.resetIn, 24),
         severity: sev
       })
     }
@@ -516,6 +536,24 @@ BarWidget {
       if (p.status === "ready" || root.showUnconfigured) out.push(p)
     }
     return out
+  }
+
+  readonly property int totalTodayTokens: {
+    var total = 0
+    for (var i = 0; i < root.enabledProviders.length; i++) {
+      var p = root.enabledProviders[i]
+      if (p.status === "ready" && p.todayTokens > 0) total += p.todayTokens
+    }
+    return total
+  }
+
+  readonly property int totalTodayPrompts: {
+    var total = 0
+    for (var i = 0; i < root.enabledProviders.length; i++) {
+      var p = root.enabledProviders[i]
+      if (p.status === "ready" && p.todayPrompts > 0) total += p.todayPrompts
+    }
+    return total
   }
 
   readonly property bool hasCritical: {
@@ -759,7 +797,7 @@ BarWidget {
     bar: root.bar
     owner: root
     open: root.popupOpen
-    contentWidth: popup.fittedContentWidth(Style.space(root.prefsOpen ? 380 : 350))
+    contentWidth: popup.fittedContentWidth(Style.space(root.prefsOpen ? 420 : 385))
     contentHeight: popup.fittedContentHeight(cardColumn.implicitHeight)
 
     Column {
@@ -831,7 +869,52 @@ BarWidget {
       Column {
         visible: !root.prefsOpen
         width: parent.width
-        spacing: root.cardDensity === "Compact" ? Style.space(6) : Style.space(10)
+        spacing: root.cardDensity === "Compact" ? Style.space(6) : Style.space(9)
+
+        // Subtle total activity summary strip when active providers have today stats
+        Rectangle {
+          visible: root.cardDensity !== "Compact" && root.showTodayTokens && root.totalTodayTokens > 0
+          width: parent.width
+          height: totalRow.implicitHeight + Style.space(10)
+          radius: Style.space(7)
+          color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.10)
+          border.width: 1
+          border.color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.22)
+
+          Row {
+            id: totalRow
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.leftMargin: Style.space(10)
+            anchors.rightMargin: Style.space(10)
+            spacing: Style.space(6)
+
+            Text {
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              text: "󱙺"
+              color: Commons.Color.accent
+              font.family: Style.font.family
+              font.pixelSize: Style.font.body
+            }
+
+            Text {
+              width: parent.width - Style.space(22)
+              anchors.verticalCenter: parent.verticalCenter
+              textFormat: Text.PlainText
+              elide: Text.ElideRight
+              text: strings.t("todayTotal")
+                .arg(root.formatCompactTokens(root.totalTodayTokens))
+                .arg(Commons.I18n.formatNumber(root.totalTodayPrompts))
+              color: Commons.Color.popups.text
+              opacity: 0.9
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
+          }
+        }
 
         Text {
           visible: root.popupProviders.length === 0
@@ -847,223 +930,321 @@ BarWidget {
         Repeater {
           model: root.popupProviders
 
-          Column {
-            id: providerBlock
+          Rectangle {
+            id: providerCard
             required property var modelData
             required property int index
             width: cardColumn.width
-            spacing: root.cardDensity === "Compact" ? Style.space(3) : Style.space(5)
+            height: providerBlock.implicitHeight + (providerBlock.compact ? Style.space(12) : (providerBlock.isReady ? Style.space(20) : Style.space(14)))
+            radius: Style.space(8)
+            color: providerBlock.isReady
+              ? Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.13)
+              : Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.06)
+            border.width: 1
+            border.color: providerBlock.isReady
+              ? Qt.rgba(providerBlock.accentCol.r, providerBlock.accentCol.g, providerBlock.accentCol.b, 0.28)
+              : Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.18)
 
-            readonly property var chosenMetric: root.pickBarMetric(providerBlock.modelData)
-            readonly property string chosenSev: chosenMetric
-              ? root.effectiveSeverity(chosenMetric.percent, chosenMetric.severity)
-              : providerBlock.modelData.severity
-            readonly property bool compact: root.cardDensity === "Compact"
+            Column {
+              id: providerBlock
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              anchors.leftMargin: Style.space(11)
+              anchors.rightMargin: Style.space(11)
+              spacing: compact ? Style.space(4) : Style.space(8)
 
-            // Provider title row
-            Row {
-              width: parent.width
-              spacing: Style.space(6)
+              readonly property bool isReady: providerCard.modelData.status === "ready"
+              readonly property var chosenMetric: root.pickBarMetric(providerCard.modelData)
+              readonly property string chosenSev: chosenMetric
+                ? root.effectiveSeverity(chosenMetric.percent, chosenMetric.severity)
+                : providerCard.modelData.severity
+              readonly property color accentCol: root.providerAccentColor(providerCard.modelData.id, chosenSev)
+              readonly property bool compact: root.cardDensity === "Compact"
 
-              Image {
-                id: providerLogo
-                anchors.verticalCenter: parent.verticalCenter
-                width: Style.space(15)
-                height: Style.space(15)
-                sourceSize.width: Math.ceil(width * 2)
-                sourceSize.height: Math.ceil(height * 2)
-                source: root.showProviderLogos ? root.providerLogoSource(providerBlock.modelData.id, Commons.Color.popups.background) : ""
-                fillMode: Image.PreserveAspectFit
-                smooth: true
-                mipmap: true
-                opacity: providerBlock.modelData.status === "ready" ? 1.0 : 0.65
-                visible: root.showProviderLogos && status === Image.Ready
-              }
+              // Provider title row
+              Row {
+                width: parent.width
+                spacing: Style.space(7)
 
-              Text {
-                id: providerName
-                anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
-                text: providerBlock.modelData.name
-                color: root.colorMode === "Brand" && providerBlock.modelData.status === "ready"
-                  ? root.brandColor(providerBlock.modelData.id)
-                  : Commons.Color.popups.text
-                opacity: providerBlock.modelData.status === "ready" ? 1.0 : 0.65
-                font.family: Style.font.family
-                font.pixelSize: Style.font.body
-                font.bold: true
-              }
-
-              Text {
-                id: providerPlan
-                visible: !providerBlock.compact && providerBlock.modelData.plan.length > 0
-                anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
-                text: providerBlock.modelData.plan
-                color: Commons.Color.popups.text
-                opacity: 0.55
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
-              }
-
-              Item {
-                width: Math.max(0, parent.width - (providerLogo.visible ? providerLogo.width + Style.space(6) : 0) - providerName.implicitWidth - (providerPlan.visible ? providerPlan.implicitWidth + Style.space(6) : 0) - statusBadge.implicitWidth - Style.space(12))
-                height: 1
-              }
-
-              Text {
-                id: statusBadge
-                anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
-                text: {
-                  if (providerBlock.modelData.status !== "ready") {
-                    return providerBlock.modelData.status === "unconfigured" ? strings.t("notConfigured") : strings.t("error")
-                  }
-                  if (providerBlock.compact) {
-                    var visMetrics = root.visiblePopupMetrics(providerBlock.modelData)
-                    if (visMetrics.length > 0) {
-                      var parts = []
-                      for (var i = 0; i < visMetrics.length; i++) {
-                        parts.push(visMetrics[i].label + " " + visMetrics[i].value)
-                      }
-                      return parts.join(" · ")
-                    }
-                  }
-                  return providerBlock.chosenMetric ? providerBlock.chosenMetric.value : providerBlock.modelData.barValue
+                Image {
+                  id: providerLogo
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: Style.space(providerBlock.isReady ? 18 : 15)
+                  height: Style.space(providerBlock.isReady ? 18 : 15)
+                  sourceSize.width: Math.ceil(width * 2)
+                  sourceSize.height: Math.ceil(height * 2)
+                  source: root.showProviderLogos ? root.providerLogoSource(providerCard.modelData.id, Commons.Color.popups.background) : ""
+                  fillMode: Image.PreserveAspectFit
+                  smooth: true
+                  mipmap: true
+                  opacity: providerBlock.isReady ? 1.0 : 0.55
+                  visible: root.showProviderLogos && status === Image.Ready
                 }
-                color: providerBlock.modelData.status === "ready"
-                  ? root.providerAccentColor(providerBlock.modelData.id, providerBlock.chosenSev)
-                  : Commons.Color.popups.text
-                opacity: providerBlock.modelData.status === "ready" ? 1.0 : 0.5
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
-                font.bold: providerBlock.modelData.status === "ready"
-              }
-            }
 
-            // Metrics for ready providers (Detailed mode)
-            Repeater {
-              model: !providerBlock.compact && providerBlock.modelData.status === "ready" ? root.visiblePopupMetrics(providerBlock.modelData) : []
+                Text {
+                  id: providerName
+                  anchors.verticalCenter: parent.verticalCenter
+                  textFormat: Text.PlainText
+                  text: providerCard.modelData.name
+                  color: root.colorMode === "Brand" && providerBlock.isReady
+                    ? root.brandColor(providerCard.modelData.id)
+                    : Commons.Color.popups.text
+                  opacity: providerBlock.isReady ? 1.0 : 0.6
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.body
+                  font.bold: true
+                }
 
-              Column {
-                id: metricRow
-                required property var modelData
-                width: providerBlock.width
-                spacing: Style.space(3)
-
-                readonly property string mSev: root.effectiveSeverity(metricRow.modelData.percent, metricRow.modelData.severity)
-                readonly property color mColor: root.providerAccentColor(providerBlock.modelData.id, mSev)
-
-                Row {
-                  width: parent.width
-                  spacing: Style.space(6)
+                // Plan badge pill
+                Rectangle {
+                  id: planPill
+                  visible: !providerBlock.compact && providerCard.modelData.plan.length > 0
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: planText.implicitWidth + Style.space(10)
+                  height: planText.implicitHeight + Style.space(4)
+                  radius: Style.space(4)
+                  color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.22)
 
                   Text {
-                    id: metricLabel
-                    anchors.verticalCenter: parent.verticalCenter
+                    id: planText
+                    anchors.centerIn: parent
                     textFormat: Text.PlainText
-                    text: metricRow.modelData.label === "Balance" ? strings.t("balance") : metricRow.modelData.label
+                    text: providerCard.modelData.plan
                     color: Commons.Color.popups.text
-                    opacity: 0.8
+                    opacity: 0.78
+                    font.family: Style.font.family
+                    font.pixelSize: Math.max(10, Style.font.caption - 1)
+                  }
+                }
+
+                Item {
+                  width: Math.max(0, parent.width
+                    - (providerLogo.visible ? providerLogo.width + Style.space(7) : 0)
+                    - providerName.implicitWidth
+                    - (planPill.visible ? planPill.width + Style.space(7) : 0)
+                    - statusPill.width
+                    - Style.space(14))
+                  height: 1
+                }
+
+                // Right-aligned status / peak percentage pill
+                Rectangle {
+                  id: statusPill
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: statusBadge.implicitWidth + (providerBlock.isReady ? Style.space(12) : Style.space(6))
+                  height: statusBadge.implicitHeight + Style.space(4)
+                  radius: Style.space(5)
+                  color: providerBlock.isReady
+                    ? Qt.rgba(providerBlock.accentCol.r, providerBlock.accentCol.g, providerBlock.accentCol.b, 0.18)
+                    : "transparent"
+
+                  Text {
+                    id: statusBadge
+                    anchors.centerIn: parent
+                    textFormat: Text.PlainText
+                    text: {
+                      if (!providerBlock.isReady) {
+                        return providerCard.modelData.status === "unconfigured" ? strings.t("notConfigured") : strings.t("error")
+                      }
+                      if (providerBlock.compact) {
+                        var visMetrics = root.visiblePopupMetrics(providerCard.modelData)
+                        if (visMetrics.length > 0) {
+                          var parts = []
+                          for (var i = 0; i < visMetrics.length; i++) {
+                            var ml = visMetrics[i].label === "7d" ? strings.t("metric7d") : visMetrics[i].label
+                            parts.push(ml + ":" + visMetrics[i].value)
+                          }
+                          return parts.join(" · ")
+                        }
+                      }
+                      if (providerBlock.chosenMetric && providerBlock.chosenMetric.percent >= 0) {
+                        return providerBlock.chosenMetric.percent + "%"
+                      }
+                      return providerCard.modelData.barValue
+                    }
+                    color: providerBlock.isReady ? providerBlock.accentCol : Commons.Color.popups.text
+                    opacity: providerBlock.isReady ? 1.0 : 0.5
                     font.family: Style.font.family
                     font.pixelSize: Style.font.caption
+                    font.bold: providerBlock.isReady
+                  }
+                }
+              }
+
+              // Metrics with progress bars for ready providers (Detailed mode)
+              Repeater {
+                model: !providerBlock.compact && providerBlock.isReady ? root.visiblePopupMetrics(providerCard.modelData) : []
+
+                Column {
+                  id: metricRow
+                  required property var modelData
+                  width: providerBlock.width
+                  spacing: Style.space(4)
+
+                  readonly property string mSev: root.effectiveSeverity(metricRow.modelData.percent, metricRow.modelData.severity)
+                  readonly property color mColor: root.providerAccentColor(providerCard.modelData.id, mSev)
+                  readonly property int remPct: metricRow.modelData.percent >= 0 ? Math.max(0, 100 - metricRow.modelData.percent) : -1
+                  readonly property string resetStr: root.metricResetText(metricRow.modelData)
+
+                  Row {
+                    width: parent.width
+                    spacing: Style.space(6)
+
+                    Text {
+                      id: metricLabel
+                      anchors.verticalCenter: parent.verticalCenter
+                      textFormat: Text.PlainText
+                      text: root.metricLongLabel(metricRow.modelData.label)
+                      color: Commons.Color.popups.text
+                      opacity: 0.9
+                      font.family: Style.font.family
+                      font.pixelSize: Style.font.caption
+                      font.bold: true
+                    }
+
+                    Text {
+                      id: metricRem
+                      visible: metricRow.remPct >= 0
+                      anchors.verticalCenter: parent.verticalCenter
+                      textFormat: Text.PlainText
+                      text: "· " + strings.t("remainingPct").arg(metricRow.remPct)
+                      color: Commons.Color.popups.text
+                      opacity: 0.55
+                      font.family: Style.font.family
+                      font.pixelSize: Math.max(10, Style.font.caption - 1)
+                    }
+
+                    Item {
+                      width: Math.max(0, parent.width
+                        - metricLabel.implicitWidth
+                        - (metricRem.visible ? metricRem.implicitWidth + Style.space(6) : 0)
+                        - metricVal.implicitWidth
+                        - Style.space(12))
+                      height: 1
+                    }
+
+                    Text {
+                      id: metricVal
+                      anchors.verticalCenter: parent.verticalCenter
+                      textFormat: Text.PlainText
+                      text: metricRow.modelData.value
+                      color: metricRow.mColor
+                      font.family: Style.font.family
+                      font.pixelSize: Style.font.caption
+                      font.bold: true
+                    }
                   }
 
+                  // Smooth pill progress bar
+                  Rectangle {
+                    visible: root.showProgressBars && metricRow.modelData.percent >= 0
+                    width: parent.width
+                    height: Style.space(7)
+                    radius: Style.space(3.5)
+                    color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.28)
+                    clip: true
+
+                    Rectangle {
+                      height: parent.height
+                      width: metricRow.modelData.percent > 0
+                        ? Math.max(Style.space(8), parent.width * Math.max(0, Math.min(100, metricRow.modelData.percent)) / 100)
+                        : 0
+                      radius: parent.radius
+                      color: metricRow.mColor
+
+                      Behavior on width {
+                        NumberAnimation {
+                          duration: Style.duration(220)
+                          easing.type: Easing.Bezier
+                          easing.bezierCurve: Style.easeOut
+                        }
+                      }
+                    }
+                  }
+
+                  // Reset countdown line
                   Text {
-                    id: metricDetail
-                    visible: root.showResetTime && metricRow.modelData.detail.length > 0
-                    anchors.verticalCenter: parent.verticalCenter
+                    visible: root.showResetTime && metricRow.resetStr.length > 0
+                    width: parent.width
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    text: metricRow.modelData.detail
+                    text: "󰥔 " + metricRow.resetStr
                     color: Commons.Color.popups.text
                     opacity: 0.55
                     font.family: Style.font.family
-                    font.pixelSize: Style.font.caption
-                  }
-
-                  Item {
-                    width: Math.max(0, parent.width - metricLabel.implicitWidth - (metricDetail.visible ? metricDetail.implicitWidth + Style.space(6) : 0) - metricVal.implicitWidth - Style.space(12))
-                    height: 1
-                  }
-
-                  Text {
-                    id: metricVal
-                    anchors.verticalCenter: parent.verticalCenter
-                    textFormat: Text.PlainText
-                    text: metricRow.modelData.value
-                    color: metricRow.mColor
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.caption
-                    font.bold: true
+                    font.pixelSize: Math.max(10, Style.font.caption - 1)
                   }
                 }
+              }
 
-                // Progress bar when metric is percentage-based
+              // Today's local token & prompt activity chips
+              Column {
+                visible: !providerBlock.compact && providerBlock.isReady && root.showTodayTokens && providerCard.modelData.todayTokens > 0
+                width: parent.width
+                spacing: Style.space(6)
+
                 Rectangle {
-                  visible: root.showProgressBars && metricRow.modelData.percent >= 0
                   width: parent.width
-                  height: Style.space(4)
-                  radius: Style.space(2)
+                  height: 1
                   color: Commons.Color.popups.border
-                  opacity: 0.35
+                  opacity: 0.22
+                }
+
+                Row {
+                  width: parent.width
+                  spacing: Style.space(8)
 
                   Rectangle {
-                    height: parent.height
-                    width: Math.max(
-                      metricRow.modelData.percent > 0 ? Style.space(4) : 0,
-                      parent.width * Math.max(0, Math.min(100, metricRow.modelData.percent)) / 100
-                    )
-                    radius: parent.radius
-                    color: metricRow.mColor
+                    width: tokTxt.implicitWidth + Style.space(12)
+                    height: tokTxt.implicitHeight + Style.space(5)
+                    radius: Style.space(4)
+                    color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.18)
 
-                    Behavior on width {
-                      NumberAnimation {
-                        duration: Style.duration(180)
-                        easing.type: Easing.Bezier
-                        easing.bezierCurve: Style.easeOut
-                      }
+                    Text {
+                      id: tokTxt
+                      anchors.centerIn: parent
+                      textFormat: Text.PlainText
+                      text: "󰊢 " + strings.t("tokensCount").arg(root.formatCompactTokens(providerCard.modelData.todayTokens))
+                      color: Commons.Color.popups.text
+                      opacity: 0.8
+                      font.family: Style.font.family
+                      font.pixelSize: Math.max(10, Style.font.caption - 1)
+                    }
+                  }
+
+                  Rectangle {
+                    width: prmTxt.implicitWidth + Style.space(12)
+                    height: prmTxt.implicitHeight + Style.space(5)
+                    radius: Style.space(4)
+                    color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.18)
+
+                    Text {
+                      id: prmTxt
+                      anchors.centerIn: parent
+                      textFormat: Text.PlainText
+                      text: "󰭹 " + strings.t("promptsCount").arg(Commons.I18n.formatNumber(providerCard.modelData.todayPrompts))
+                      color: Commons.Color.popups.text
+                      opacity: 0.8
+                      font.family: Style.font.family
+                      font.pixelSize: Math.max(10, Style.font.caption - 1)
                     }
                   }
                 }
               }
-            }
 
-            // Local today's token stats when available
-            Text {
-              visible: !providerBlock.compact && root.showTodayTokens && providerBlock.modelData.todayTokens > 0
-              width: parent.width
-              textFormat: Text.PlainText
-              elide: Text.ElideRight
-              text: strings.t("todayUsage")
-                .arg(root.formatCompactTokens(providerBlock.modelData.todayTokens))
-                .arg(Commons.I18n.formatNumber(providerBlock.modelData.todayPrompts))
-              color: Commons.Color.popups.text
-              opacity: 0.55
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-            }
-
-            // Setup hint when unconfigured
-            Text {
-              visible: !providerBlock.compact && providerBlock.modelData.status === "unconfigured" && providerBlock.modelData.hintKey.length > 0
-              width: parent.width
-              textFormat: Text.PlainText
-              elide: Text.ElideRight
-              text: strings.t(providerBlock.modelData.hintKey)
-              color: Commons.Color.popups.text
-              opacity: 0.45
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-            }
-
-            // Separator between providers
-            Rectangle {
-              visible: providerBlock.index < root.popupProviders.length - 1
-              width: parent.width
-              height: 1
-              color: Commons.Color.popups.border
-              opacity: 0.2
+              // Setup hint when unconfigured
+              Text {
+                visible: !providerBlock.compact && providerCard.modelData.status === "unconfigured" && providerCard.modelData.hintKey.length > 0
+                width: parent.width
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                text: strings.t(providerCard.modelData.hintKey)
+                color: Commons.Color.popups.text
+                opacity: 0.48
+                font.family: Style.font.family
+                font.pixelSize: Math.max(10, Style.font.caption - 1)
+              }
             }
           }
         }
@@ -1075,515 +1256,679 @@ BarWidget {
         width: parent.width
         spacing: Style.space(10)
 
-        // Category tabs
-        Row {
+        // Segmented category tabs inside a soft pill bar
+        Rectangle {
           width: parent.width
-          spacing: Style.space(4)
+          height: tabsRow.implicitHeight + Style.space(6)
+          radius: Style.space(8)
+          color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.14)
+          border.width: 1
+          border.color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.22)
 
-          Button {
-            width: (parent.width - Style.space(12)) / 4
-            bordered: true
-            selected: root.prefsTab === "bar"
-            text: strings.t("tabBar")
-            onClicked: root.prefsTab = "bar"
-          }
+          Row {
+            id: tabsRow
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.leftMargin: Style.space(3)
+            anchors.rightMargin: Style.space(3)
+            spacing: Style.space(3)
 
-          Button {
-            width: (parent.width - Style.space(12)) / 4
-            bordered: true
-            selected: root.prefsTab === "providers"
-            text: strings.t("tabProviders")
-            onClicked: root.prefsTab = "providers"
-          }
+            Button {
+              width: (parent.width - Style.space(9)) / 4
+              bordered: false
+              selected: root.prefsTab === "bar"
+              text: "󰕮 " + strings.t("tabBar")
+              onClicked: root.prefsTab = "bar"
+            }
 
-          Button {
-            width: (parent.width - Style.space(12)) / 4
-            bordered: true
-            selected: root.prefsTab === "card"
-            text: strings.t("tabCard")
-            onClicked: root.prefsTab = "card"
-          }
+            Button {
+              width: (parent.width - Style.space(9)) / 4
+              bordered: false
+              selected: root.prefsTab === "providers"
+              text: "󰚩 " + strings.t("tabProviders")
+              onClicked: root.prefsTab = "providers"
+            }
 
-          Button {
-            width: (parent.width - Style.space(12)) / 4
-            bordered: true
-            selected: root.prefsTab === "alerts"
-            text: strings.t("tabAlerts")
-            onClicked: root.prefsTab = "alerts"
+            Button {
+              width: (parent.width - Style.space(9)) / 4
+              bordered: false
+              selected: root.prefsTab === "card"
+              text: "󰀻 " + strings.t("tabCard")
+              onClicked: root.prefsTab = "card"
+            }
+
+            Button {
+              width: (parent.width - Style.space(9)) / 4
+              bordered: false
+              selected: root.prefsTab === "alerts"
+              text: "󰂚 " + strings.t("tabAlerts")
+              onClicked: root.prefsTab = "alerts"
+            }
           }
         }
 
-        // TAB 1: Bar appearance
-        Column {
+        // TAB 1: Bar appearance (scrollable so descriptions stay readable and popup never overflows)
+        Flickable {
           visible: root.prefsTab === "bar"
           width: parent.width
-          spacing: Style.space(10)
+          height: Math.min(barTabCol.implicitHeight, Style.space(520))
+          contentWidth: width
+          contentHeight: barTabCol.implicitHeight
+          clip: true
+          boundsBehavior: Flickable.StopAtBounds
 
-          // Live bar preview pill
-          Rectangle {
+          Column {
+            id: barTabCol
             width: parent.width
-            height: previewCol.implicitHeight + Style.space(12)
-            radius: Style.space(6)
-            color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.14)
-            border.width: 1
-            border.color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.3)
+            spacing: Style.space(9)
 
-            Column {
-              id: previewCol
-              anchors.left: parent.left
-              anchors.right: parent.right
-              anchors.verticalCenter: parent.verticalCenter
-              anchors.leftMargin: Style.space(10)
-              anchors.rightMargin: Style.space(10)
-              spacing: Style.space(2)
+            // Live bar preview pill (accent tinted)
+            Rectangle {
+              width: parent.width
+              height: previewCol.implicitHeight + Style.space(16)
+              radius: Style.space(8)
+              color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.11)
+              border.width: 1
+              border.color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.28)
 
-              Text {
-                width: parent.width
-                textFormat: Text.PlainText
-                text: strings.t("previewLabel")
-                color: Commons.Color.popups.text
-                opacity: 0.55
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
-              }
+              Column {
+                id: previewCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: Style.space(11)
+                anchors.rightMargin: Style.space(11)
+                spacing: Style.space(4)
 
-              Text {
-                visible: root.barEntries.length === 0
-                width: parent.width
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                horizontalAlignment: Text.AlignHCenter
-                text: root.barSummary
-                color: Commons.Color.popups.text
-                font.family: Style.font.family
-                font.pixelSize: Style.font.body
-                font.bold: true
-              }
+                Text {
+                  width: parent.width
+                  textFormat: Text.PlainText
+                  text: "󰈈 " + strings.t("previewLabel")
+                  color: Commons.Color.accent
+                  font.family: Style.font.family
+                  font.pixelSize: Math.max(10, Style.font.caption - 1)
+                  font.bold: true
+                }
 
-              Item {
-                visible: root.barEntries.length > 0
-                width: parent.width
-                height: previewRow.implicitHeight
-                clip: true
+                Text {
+                  visible: root.barEntries.length === 0
+                  width: parent.width
+                  textFormat: Text.PlainText
+                  elide: Text.ElideRight
+                  horizontalAlignment: Text.AlignHCenter
+                  text: root.barSummary
+                  color: Commons.Color.popups.text
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.body
+                  font.bold: true
+                }
 
-                Row {
-                  id: previewRow
-                  anchors.centerIn: parent
-                  spacing: 0
+                Item {
+                  visible: root.barEntries.length > 0
+                  width: parent.width
+                  height: previewRow.implicitHeight
+                  clip: true
 
-                  readonly property real logoSize: Math.round(Style.font.body * 0.95)
+                  Row {
+                    id: previewRow
+                    anchors.centerIn: parent
+                    spacing: 0
 
-                  Text {
-                    visible: root.iconGlyph(root.barIcon).length > 0
-                    anchors.verticalCenter: parent.verticalCenter
-                    textFormat: Text.PlainText
-                    text: root.iconGlyph(root.barIcon) + " "
-                    color: Commons.Color.popups.text
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.body
-                    font.bold: true
-                  }
+                    readonly property real logoSize: Math.round(Style.font.body * 0.95)
 
-                  Repeater {
-                    model: root.barEntries
-
-                    Row {
-                      required property var modelData
-                      required property int index
+                    Text {
+                      visible: root.iconGlyph(root.barIcon).length > 0
                       anchors.verticalCenter: parent.verticalCenter
-                      spacing: 0
+                      textFormat: Text.PlainText
+                      text: root.iconGlyph(root.barIcon) + " "
+                      color: Commons.Color.popups.text
+                      font.family: Style.font.family
+                      font.pixelSize: Style.font.body
+                      font.bold: true
+                    }
 
-                      Text {
-                        visible: index > 0
+                    Repeater {
+                      model: root.barEntries
+
+                      Row {
+                        required property var modelData
+                        required property int index
                         anchors.verticalCenter: parent.verticalCenter
-                        textFormat: Text.PlainText
-                        text: root.barSeparator
-                        color: Commons.Color.popups.text
-                        font.family: Style.font.family
-                        font.pixelSize: Style.font.body
-                        font.bold: true
-                      }
+                        spacing: 0
 
-                      Image {
-                        id: previewEntryLogo
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: previewRow.logoSize
-                        height: previewRow.logoSize
-                        sourceSize.width: Math.ceil(previewRow.logoSize * 2)
-                        sourceSize.height: Math.ceil(previewRow.logoSize * 2)
-                        source: root.showProviderLogos ? root.providerLogoSource(modelData.id, Commons.Color.popups.background) : ""
-                        fillMode: Image.PreserveAspectFit
-                        smooth: true
-                        mipmap: true
-                        visible: root.showProviderLogos && status === Image.Ready
-                      }
+                        Text {
+                          visible: index > 0
+                          anchors.verticalCenter: parent.verticalCenter
+                          textFormat: Text.PlainText
+                          text: root.barSeparator
+                          color: Commons.Color.popups.text
+                          font.family: Style.font.family
+                          font.pixelSize: Style.font.body
+                          font.bold: true
+                        }
 
-                      Item {
-                        visible: previewEntryLogo.visible && modelData.text.length > 0
-                        width: Style.space(4)
-                        height: 1
-                      }
+                        Image {
+                          id: previewEntryLogo
+                          anchors.verticalCenter: parent.verticalCenter
+                          width: previewRow.logoSize
+                          height: previewRow.logoSize
+                          sourceSize.width: Math.ceil(previewRow.logoSize * 2)
+                          sourceSize.height: Math.ceil(previewRow.logoSize * 2)
+                          source: root.showProviderLogos ? root.providerLogoSource(modelData.id, Commons.Color.popups.background) : ""
+                          fillMode: Image.PreserveAspectFit
+                          smooth: true
+                          mipmap: true
+                          visible: root.showProviderLogos && status === Image.Ready
+                        }
 
-                      Text {
-                        visible: modelData.text.length > 0
-                        anchors.verticalCenter: parent.verticalCenter
-                        textFormat: Text.PlainText
-                        text: modelData.text
-                        color: Commons.Color.popups.text
-                        font.family: Style.font.family
-                        font.pixelSize: Style.font.body
-                        font.bold: true
+                        Item {
+                          visible: previewEntryLogo.visible && modelData.text.length > 0
+                          width: Style.space(4)
+                          height: 1
+                        }
+
+                        Text {
+                          visible: modelData.text.length > 0
+                          anchors.verticalCenter: parent.verticalCenter
+                          textFormat: Text.PlainText
+                          text: modelData.text
+                          color: Commons.Color.popups.text
+                          font.family: Style.font.family
+                          font.pixelSize: Style.font.body
+                          font.bold: true
+                        }
                       }
                     }
                   }
                 }
               }
             }
-          }
 
-          // Display mode (4 direct buttons)
-          Column {
-            width: parent.width
-            spacing: Style.space(4)
-
-            Text {
+            // Card 1: What to display
+            Rectangle {
               width: parent.width
-              textFormat: Text.PlainText
-              text: strings.t("prefBarDisplay")
-              color: Commons.Color.popups.text
-              opacity: 0.75
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-            }
+              height: barContentGroup.implicitHeight + Style.space(18)
+              radius: Style.space(8)
+              color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.11)
+              border.width: 1
+              border.color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.22)
 
-            Row {
-              width: parent.width
-              spacing: Style.space(4)
+              Column {
+                id: barContentGroup
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: Style.space(10)
+                anchors.rightMargin: Style.space(10)
+                spacing: Style.space(10)
 
-              Button {
-                width: (parent.width - Style.space(12)) / 4
-                bordered: true
-                selected: root.barDisplay === "Active"
-                text: strings.t("displayActive")
-                onClicked: root.setPref("barDisplay", "Active")
-              }
+                // Display mode
+                Column {
+                  width: parent.width
+                  spacing: Style.space(4)
 
-              Button {
-                width: (parent.width - Style.space(12)) / 4
-                bordered: true
-                selected: root.barDisplay === "All"
-                text: strings.t("displayAll")
-                onClicked: root.setPref("barDisplay", "All")
-              }
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    text: strings.t("prefBarDisplay")
+                    color: Commons.Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    font.bold: true
+                  }
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    text: strings.t("descBarDisplay")
+                    color: Commons.Color.popups.text
+                    opacity: 0.58
+                    font.family: Style.font.family
+                    font.pixelSize: Math.max(10, Style.font.caption - 1)
+                  }
+                  Row {
+                    width: parent.width
+                    spacing: Style.space(4)
+                    Button {
+                      width: (parent.width - Style.space(12)) / 4
+                      bordered: true
+                      selected: root.barDisplay === "Active"
+                      text: strings.t("displayActive")
+                      onClicked: root.setPref("barDisplay", "Active")
+                    }
+                    Button {
+                      width: (parent.width - Style.space(12)) / 4
+                      bordered: true
+                      selected: root.barDisplay === "All"
+                      text: strings.t("displayAll")
+                      onClicked: root.setPref("barDisplay", "All")
+                    }
+                    Button {
+                      width: (parent.width - Style.space(12)) / 4
+                      bordered: true
+                      selected: root.barDisplay === "Highest"
+                      text: strings.t("displayHighest")
+                      onClicked: root.setPref("barDisplay", "Highest")
+                    }
+                    Button {
+                      width: (parent.width - Style.space(12)) / 4
+                      bordered: true
+                      selected: root.barDisplay === "Icon only"
+                      text: strings.t("displayIconOnly")
+                      onClicked: root.setPref("barDisplay", "Icon only")
+                    }
+                  }
+                }
 
-              Button {
-                width: (parent.width - Style.space(12)) / 4
-                bordered: true
-                selected: root.barDisplay === "Highest"
-                text: strings.t("displayHighest")
-                onClicked: root.setPref("barDisplay", "Highest")
-              }
+                // Quota window
+                Column {
+                  width: parent.width
+                  spacing: Style.space(4)
 
-              Button {
-                width: (parent.width - Style.space(12)) / 4
-                bordered: true
-                selected: root.barDisplay === "Icon only"
-                text: strings.t("displayIconOnly")
-                onClicked: root.setPref("barDisplay", "Icon only")
-              }
-            }
-          }
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    text: strings.t("prefBarMetric")
+                    color: Commons.Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    font.bold: true
+                  }
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    text: strings.t("descBarMetric")
+                    color: Commons.Color.popups.text
+                    opacity: 0.58
+                    font.family: Style.font.family
+                    font.pixelSize: Math.max(10, Style.font.caption - 1)
+                  }
+                  Row {
+                    width: parent.width
+                    spacing: Style.space(4)
+                    Button {
+                      width: (parent.width - Style.space(8)) / 3
+                      bordered: true
+                      selected: root.barMetric === "Session (5h)"
+                      text: strings.t("metric5h")
+                      onClicked: root.setPref("barMetric", "Session (5h)")
+                    }
+                    Button {
+                      width: (parent.width - Style.space(8)) / 3
+                      bordered: true
+                      selected: root.barMetric === "Weekly (7d)"
+                      text: strings.t("metric7d")
+                      onClicked: root.setPref("barMetric", "Weekly (7d)")
+                    }
+                    Button {
+                      width: (parent.width - Style.space(8)) / 3
+                      bordered: true
+                      selected: root.barMetric === "Both (5h & 7d)"
+                      text: strings.t("metricBoth")
+                      onClicked: root.setPref("barMetric", "Both (5h & 7d)")
+                    }
+                  }
+                }
 
-          // Quota window (3 direct buttons)
-          Column {
-            width: parent.width
-            spacing: Style.space(4)
+                // Format
+                Column {
+                  width: parent.width
+                  spacing: Style.space(4)
 
-            Text {
-              width: parent.width
-              textFormat: Text.PlainText
-              text: strings.t("prefBarMetric")
-              color: Commons.Color.popups.text
-              opacity: 0.75
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-            }
-
-            Row {
-              width: parent.width
-              spacing: Style.space(4)
-
-              Button {
-                width: (parent.width - Style.space(8)) / 3
-                bordered: true
-                selected: root.barMetric === "Session (5h)"
-                text: strings.t("metric5h")
-                onClicked: root.setPref("barMetric", "Session (5h)")
-              }
-
-              Button {
-                width: (parent.width - Style.space(8)) / 3
-                bordered: true
-                selected: root.barMetric === "Weekly (7d)"
-                text: strings.t("metric7d")
-                onClicked: root.setPref("barMetric", "Weekly (7d)")
-              }
-
-              Button {
-                width: (parent.width - Style.space(8)) / 3
-                bordered: true
-                selected: root.barMetric === "Both (5h & 7d)"
-                text: strings.t("metricBoth")
-                onClicked: root.setPref("barMetric", "Both (5h & 7d)")
-              }
-            }
-          }
-
-          // Format (3 direct buttons)
-          Column {
-            width: parent.width
-            spacing: Style.space(4)
-
-            Text {
-              width: parent.width
-              textFormat: Text.PlainText
-              text: strings.t("prefBarFormat")
-              color: Commons.Color.popups.text
-              opacity: 0.75
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-            }
-
-            Row {
-              width: parent.width
-              spacing: Style.space(4)
-
-              Button {
-                width: (parent.width - Style.space(8)) / 3
-                bordered: true
-                selected: root.barFormat === "Compact"
-                text: strings.t("formatCompact")
-                onClicked: root.setPref("barFormat", "Compact")
-              }
-
-              Button {
-                width: (parent.width - Style.space(8)) / 3
-                bordered: true
-                selected: root.barFormat === "Labeled"
-                text: strings.t("formatLabeled")
-                onClicked: root.setPref("barFormat", "Labeled")
-              }
-
-              Button {
-                width: (parent.width - Style.space(8)) / 3
-                bordered: true
-                selected: root.barFormat === "Bars"
-                text: strings.t("formatBars")
-                onClicked: root.setPref("barFormat", "Bars")
-              }
-            }
-          }
-
-          // Icon picker (5 direct buttons)
-          Column {
-            width: parent.width
-            spacing: Style.space(4)
-
-            Text {
-              width: parent.width
-              textFormat: Text.PlainText
-              text: strings.t("prefBarIcon")
-              color: Commons.Color.popups.text
-              opacity: 0.75
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-            }
-
-            Row {
-              width: parent.width
-              spacing: Style.space(4)
-
-              Repeater {
-                model: [
-                  { key: "robot", label: "󰚩" },
-                  { key: "brain", label: "󰧑" },
-                  { key: "spark", label: "󱙺" },
-                  { key: "code", label: "󰘦" },
-                  { key: "none", label: "✕" }
-                ]
-
-                Button {
-                  required property var modelData
-                  width: (parent.width - Style.space(16)) / 5
-                  bordered: true
-                  selected: root.barIcon === modelData.key
-                  text: modelData.label
-                  onClicked: root.setPref("barIcon", modelData.key)
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    text: strings.t("prefBarFormat")
+                    color: Commons.Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    font.bold: true
+                  }
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    text: strings.t("descBarFormat")
+                    color: Commons.Color.popups.text
+                    opacity: 0.58
+                    font.family: Style.font.family
+                    font.pixelSize: Math.max(10, Style.font.caption - 1)
+                  }
+                  Row {
+                    width: parent.width
+                    spacing: Style.space(4)
+                    Button {
+                      width: (parent.width - Style.space(8)) / 3
+                      bordered: true
+                      selected: root.barFormat === "Compact"
+                      text: strings.t("formatCompact")
+                      onClicked: root.setPref("barFormat", "Compact")
+                    }
+                    Button {
+                      width: (parent.width - Style.space(8)) / 3
+                      bordered: true
+                      selected: root.barFormat === "Labeled"
+                      text: strings.t("formatLabeled")
+                      onClicked: root.setPref("barFormat", "Labeled")
+                    }
+                    Button {
+                      width: (parent.width - Style.space(8)) / 3
+                      bordered: true
+                      selected: root.barFormat === "Bars"
+                      text: strings.t("formatBars")
+                      onClicked: root.setPref("barFormat", "Bars")
+                    }
+                  }
                 }
               }
             }
-          }
 
-          // Label style & Separator side-by-side
-          Column {
-            width: parent.width
-            spacing: Style.space(4)
-
-            Text {
+            // Card 2: Icons, names, separator
+            Rectangle {
               width: parent.width
-              textFormat: Text.PlainText
-              text: strings.t("prefBarLabelStyle")
-              color: Commons.Color.popups.text
-              opacity: 0.75
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-            }
+              height: barStyleGroup.implicitHeight + Style.space(18)
+              radius: Style.space(8)
+              color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.11)
+              border.width: 1
+              border.color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.22)
 
-            Row {
-              width: parent.width
-              spacing: Style.space(4)
+              Column {
+                id: barStyleGroup
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: Style.space(10)
+                anchors.rightMargin: Style.space(10)
+                spacing: Style.space(10)
 
-              Button {
-                width: (parent.width - Style.space(12)) / 4
-                bordered: true
-                selected: root.barLabelStyle === "Short"
-                text: strings.t("labelShort")
-                onClicked: root.setPref("barLabelStyle", "Short")
-              }
+                // Icon picker
+                Column {
+                  width: parent.width
+                  spacing: Style.space(4)
 
-              Button {
-                width: (parent.width - Style.space(12)) / 4
-                bordered: true
-                selected: root.barLabelStyle === "Full"
-                text: strings.t("labelFull")
-                onClicked: root.setPref("barLabelStyle", "Full")
-              }
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    text: strings.t("prefBarIcon")
+                    color: Commons.Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    font.bold: true
+                  }
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    text: strings.t("descBarIcon")
+                    color: Commons.Color.popups.text
+                    opacity: 0.58
+                    font.family: Style.font.family
+                    font.pixelSize: Math.max(10, Style.font.caption - 1)
+                  }
+                  Row {
+                    width: parent.width
+                    spacing: Style.space(4)
+                    Repeater {
+                      model: [
+                        { key: "robot", label: "󰚩" },
+                        { key: "brain", label: "󰧑" },
+                        { key: "spark", label: "󱙺" },
+                        { key: "code", label: "󰘦" },
+                        { key: "none", label: "✕" }
+                      ]
+                      Button {
+                        required property var modelData
+                        width: (parent.width - Style.space(16)) / 5
+                        bordered: true
+                        selected: root.barIcon === modelData.key
+                        text: modelData.label
+                        onClicked: root.setPref("barIcon", modelData.key)
+                      }
+                    }
+                  }
+                }
 
-              Button {
-                width: (parent.width - Style.space(12)) / 4
-                bordered: true
-                selected: root.barLabelStyle === "Minimal"
-                text: strings.t("labelMinimal")
-                onClicked: root.setPref("barLabelStyle", "Minimal")
-              }
+                // Label style
+                Column {
+                  width: parent.width
+                  spacing: Style.space(4)
 
-              Button {
-                width: (parent.width - Style.space(12)) / 4
-                bordered: true
-                selected: root.barLabelStyle === "None"
-                text: strings.t("labelNone")
-                onClicked: root.setPref("barLabelStyle", "None")
-              }
-            }
-          }
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    text: strings.t("prefBarLabelStyle")
+                    color: Commons.Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    font.bold: true
+                  }
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    text: strings.t("descBarLabelStyle")
+                    color: Commons.Color.popups.text
+                    opacity: 0.58
+                    font.family: Style.font.family
+                    font.pixelSize: Math.max(10, Style.font.caption - 1)
+                  }
+                  Row {
+                    width: parent.width
+                    spacing: Style.space(4)
+                    Button {
+                      width: (parent.width - Style.space(12)) / 4
+                      bordered: true
+                      selected: root.barLabelStyle === "Short"
+                      text: strings.t("labelShort")
+                      onClicked: root.setPref("barLabelStyle", "Short")
+                    }
+                    Button {
+                      width: (parent.width - Style.space(12)) / 4
+                      bordered: true
+                      selected: root.barLabelStyle === "Full"
+                      text: strings.t("labelFull")
+                      onClicked: root.setPref("barLabelStyle", "Full")
+                    }
+                    Button {
+                      width: (parent.width - Style.space(12)) / 4
+                      bordered: true
+                      selected: root.barLabelStyle === "Minimal"
+                      text: strings.t("labelMinimal")
+                      onClicked: root.setPref("barLabelStyle", "Minimal")
+                    }
+                    Button {
+                      width: (parent.width - Style.space(12)) / 4
+                      bordered: true
+                      selected: root.barLabelStyle === "None"
+                      text: strings.t("labelNone")
+                      onClicked: root.setPref("barLabelStyle", "None")
+                    }
+                  }
+                }
 
-          Row {
-            width: parent.width
-            spacing: Style.space(8)
+                // Separator
+                Column {
+                  width: parent.width
+                  spacing: Style.space(4)
 
-            Text {
-              width: parent.width - provLogosBtn.implicitWidth - Style.space(8)
-              anchors.verticalCenter: parent.verticalCenter
-              textFormat: Text.PlainText
-              elide: Text.ElideRight
-              text: strings.t("prefProviderLogos")
-              color: Commons.Color.popups.text
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-            }
-
-            Button {
-              id: provLogosBtn
-              bordered: true
-              selected: root.showProviderLogos
-              text: root.showProviderLogos ? strings.t("on") : strings.t("off")
-              onClicked: root.setPref("showProviderLogos", !root.showProviderLogos)
-            }
-          }
-
-          Row {
-            width: parent.width
-            spacing: Style.space(8)
-
-            Text {
-              width: parent.width - barValsBtn.implicitWidth - Style.space(8)
-              anchors.verticalCenter: parent.verticalCenter
-              textFormat: Text.PlainText
-              elide: Text.ElideRight
-              text: strings.t("prefShowBarValues")
-              color: Commons.Color.popups.text
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-            }
-
-            Button {
-              id: barValsBtn
-              bordered: true
-              selected: root.showBarValues
-              text: root.showBarValues ? strings.t("on") : strings.t("off")
-              onClicked: root.setPref("showBarValues", !root.showBarValues)
-            }
-          }
-
-          Column {
-            width: parent.width
-            spacing: Style.space(4)
-
-            Text {
-              width: parent.width
-              textFormat: Text.PlainText
-              text: strings.t("prefBarSeparator")
-              color: Commons.Color.popups.text
-              opacity: 0.75
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-            }
-
-            Row {
-              width: parent.width
-              spacing: Style.space(4)
-
-              Repeater {
-                model: [
-                  { key: " · ", label: "·" },
-                  { key: " | ", label: "|" },
-                  { key: " / ", label: "/" },
-                  { key: "  ", label: "␣" }
-                ]
-
-                Button {
-                  required property var modelData
-                  width: (parent.width - Style.space(12)) / 4
-                  bordered: true
-                  selected: root.barSeparator === modelData.key
-                  text: modelData.label
-                  onClicked: root.setPref("barSeparator", modelData.key)
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    text: strings.t("prefBarSeparator")
+                    color: Commons.Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    font.bold: true
+                  }
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    text: strings.t("descBarSeparator")
+                    color: Commons.Color.popups.text
+                    opacity: 0.58
+                    font.family: Style.font.family
+                    font.pixelSize: Math.max(10, Style.font.caption - 1)
+                  }
+                  Row {
+                    width: parent.width
+                    spacing: Style.space(4)
+                    Repeater {
+                      model: [
+                        { key: " · ", label: "·" },
+                        { key: " | ", label: "|" },
+                        { key: " / ", label: "/" },
+                        { key: "  ", label: "␣" }
+                      ]
+                      Button {
+                        required property var modelData
+                        width: (parent.width - Style.space(12)) / 4
+                        bordered: true
+                        selected: root.barSeparator === modelData.key
+                        text: modelData.label
+                        onClicked: root.setPref("barSeparator", modelData.key)
+                      }
+                    }
+                  }
                 }
               }
             }
-          }
 
-          Row {
-            width: parent.width
-            spacing: Style.space(8)
+            // Card 3: Quick toggles
+            Rectangle {
+              width: parent.width
+              height: barTogglesGroup.implicitHeight + Style.space(18)
+              radius: Style.space(8)
+              color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.11)
+              border.width: 1
+              border.color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.22)
 
-            Text {
-              width: parent.width - popupClickBtn.implicitWidth - Style.space(8)
-              anchors.verticalCenter: parent.verticalCenter
-              textFormat: Text.PlainText
-              elide: Text.ElideRight
-              text: strings.t("prefPopupOnClick")
-              color: Commons.Color.popups.text
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-            }
+              Column {
+                id: barTogglesGroup
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: Style.space(10)
+                anchors.rightMargin: Style.space(10)
+                spacing: Style.space(9)
 
-            Button {
-              id: popupClickBtn
-              bordered: true
-              selected: root.popupOnClick
-              text: root.popupOnClick ? strings.t("on") : strings.t("off")
-              onClicked: root.setPref("popupOnClick", !root.popupOnClick)
+                Row {
+                  width: parent.width
+                  spacing: Style.space(8)
+                  Column {
+                    width: parent.width - provLogosBtn.implicitWidth - Style.space(8)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.space(1)
+                    Text {
+                      width: parent.width
+                      textFormat: Text.PlainText
+                      text: strings.t("prefProviderLogos")
+                      color: Commons.Color.popups.text
+                      font.family: Style.font.family
+                      font.pixelSize: Style.font.caption
+                      font.bold: true
+                    }
+                    Text {
+                      width: parent.width
+                      textFormat: Text.PlainText
+                      wrapMode: Text.WordWrap
+                      text: strings.t("descProviderLogos")
+                      color: Commons.Color.popups.text
+                      opacity: 0.58
+                      font.family: Style.font.family
+                      font.pixelSize: Math.max(10, Style.font.caption - 1)
+                    }
+                  }
+                  Button {
+                    id: provLogosBtn
+                    anchors.verticalCenter: parent.verticalCenter
+                    bordered: true
+                    selected: root.showProviderLogos
+                    text: root.showProviderLogos ? strings.t("on") : strings.t("off")
+                    onClicked: root.setPref("showProviderLogos", !root.showProviderLogos)
+                  }
+                }
+
+                Rectangle { width: parent.width; height: 1; color: Commons.Color.popups.border; opacity: 0.18 }
+
+                Row {
+                  width: parent.width
+                  spacing: Style.space(8)
+                  Column {
+                    width: parent.width - barValsBtn.implicitWidth - Style.space(8)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.space(1)
+                    Text {
+                      width: parent.width
+                      textFormat: Text.PlainText
+                      text: strings.t("prefShowBarValues")
+                      color: Commons.Color.popups.text
+                      font.family: Style.font.family
+                      font.pixelSize: Style.font.caption
+                      font.bold: true
+                    }
+                    Text {
+                      width: parent.width
+                      textFormat: Text.PlainText
+                      wrapMode: Text.WordWrap
+                      text: strings.t("descShowBarValues")
+                      color: Commons.Color.popups.text
+                      opacity: 0.58
+                      font.family: Style.font.family
+                      font.pixelSize: Math.max(10, Style.font.caption - 1)
+                    }
+                  }
+                  Button {
+                    id: barValsBtn
+                    anchors.verticalCenter: parent.verticalCenter
+                    bordered: true
+                    selected: root.showBarValues
+                    text: root.showBarValues ? strings.t("on") : strings.t("off")
+                    onClicked: root.setPref("showBarValues", !root.showBarValues)
+                  }
+                }
+
+                Rectangle { width: parent.width; height: 1; color: Commons.Color.popups.border; opacity: 0.18 }
+
+                Row {
+                  width: parent.width
+                  spacing: Style.space(8)
+                  Column {
+                    width: parent.width - popupClickBtn.implicitWidth - Style.space(8)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.space(1)
+                    Text {
+                      width: parent.width
+                      textFormat: Text.PlainText
+                      text: strings.t("prefPopupOnClick")
+                      color: Commons.Color.popups.text
+                      font.family: Style.font.family
+                      font.pixelSize: Style.font.caption
+                      font.bold: true
+                    }
+                    Text {
+                      width: parent.width
+                      textFormat: Text.PlainText
+                      wrapMode: Text.WordWrap
+                      text: strings.t("descPopupOnClick")
+                      color: Commons.Color.popups.text
+                      opacity: 0.58
+                      font.family: Style.font.family
+                      font.pixelSize: Math.max(10, Style.font.caption - 1)
+                    }
+                  }
+                  Button {
+                    id: popupClickBtn
+                    anchors.verticalCenter: parent.verticalCenter
+                    bordered: true
+                    selected: root.popupOnClick
+                    text: root.popupOnClick ? strings.t("on") : strings.t("off")
+                    onClicked: root.setPref("popupOnClick", !root.popupOnClick)
+                  }
+                }
+              }
             }
           }
         }
@@ -1597,309 +1942,318 @@ BarWidget {
           Text {
             width: parent.width
             textFormat: Text.PlainText
-            text: strings.t("secProviders")
+            wrapMode: Text.WordWrap
+            text: strings.t("descProvidersIntro")
             color: Commons.Color.popups.text
-            opacity: 0.75
+            opacity: 0.65
             font.family: Style.font.family
-            font.pixelSize: Style.font.caption
+            font.pixelSize: Math.max(10, Style.font.caption - 1)
           }
 
           Repeater {
             model: root.orderedIds
 
-            Row {
-              id: orderRow
+            Rectangle {
+              id: orderCard
               required property string modelData
               required property int index
               width: cardColumn.width
-              spacing: Style.space(5)
+              height: orderRow.implicitHeight + Style.space(12)
+              radius: Style.space(8)
+              color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, root.providerEnabled(orderCard.modelData) ? 0.13 : 0.06)
+              border.width: 1
+              border.color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.22)
 
-              Image {
-                id: orderLogo
+              Row {
+                id: orderRow
+                anchors.left: parent.left
+                anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                width: Style.space(14)
-                height: Style.space(14)
-                sourceSize.width: Math.ceil(width * 2)
-                sourceSize.height: Math.ceil(height * 2)
-                source: root.providerLogoSource(orderRow.modelData, Commons.Color.popups.background)
-                fillMode: Image.PreserveAspectFit
-                smooth: true
-                mipmap: true
-                opacity: root.providerEnabled(orderRow.modelData) ? 1.0 : 0.45
-              }
+                anchors.leftMargin: Style.space(8)
+                anchors.rightMargin: Style.space(8)
+                spacing: Style.space(5)
 
-              Button {
-                id: toggleProvBtn
-                width: orderRow.width - orderLogo.width - pinBtn.implicitWidth - upBtn.implicitWidth - downBtn.implicitWidth - Style.space(20)
-                bordered: true
-                leftAlign: true
-                selected: root.providerEnabled(orderRow.modelData)
-                text: (root.providerEnabled(orderRow.modelData) ? "󰄲 " : "󰄱 ") + root.providerDisplayName(orderRow.modelData)
-                onClicked: root.toggleProvider(orderRow.modelData)
-              }
+                Image {
+                  id: orderLogo
+                  anchors.verticalCenter: parent.verticalCenter
+                  width: Style.space(16)
+                  height: Style.space(16)
+                  sourceSize.width: Math.ceil(width * 2)
+                  sourceSize.height: Math.ceil(height * 2)
+                  source: root.providerLogoSource(orderCard.modelData, Commons.Color.popups.background)
+                  fillMode: Image.PreserveAspectFit
+                  smooth: true
+                  mipmap: true
+                  opacity: root.providerEnabled(orderCard.modelData) ? 1.0 : 0.45
+                }
 
-              Button {
-                id: pinBtn
-                bordered: true
-                selected: root.providerInBar(orderRow.modelData)
-                enabled: root.providerEnabled(orderRow.modelData)
-                opacity: enabled ? (root.providerInBar(orderRow.modelData) ? 1.0 : 0.45) : 0.25
-                iconText: "󰐃"
-                tooltipText: strings.t("pinInBar")
-                onClicked: root.toggleProviderInBar(orderRow.modelData)
-              }
+                Button {
+                  id: toggleProvBtn
+                  width: orderRow.width - orderLogo.width - pinBtn.implicitWidth - upBtn.implicitWidth - downBtn.implicitWidth - Style.space(20)
+                  bordered: true
+                  leftAlign: true
+                  selected: root.providerEnabled(orderCard.modelData)
+                  text: (root.providerEnabled(orderCard.modelData) ? "󰄲 " : "󰄱 ") + root.providerDisplayName(orderCard.modelData)
+                  onClicked: root.toggleProvider(orderCard.modelData)
+                }
 
-              Button {
-                id: upBtn
-                bordered: true
-                enabled: orderRow.index > 0
-                opacity: enabled ? 1.0 : 0.3
-                iconText: "󰁝"
-                onClicked: root.moveProvider(orderRow.modelData, -1)
-              }
+                Button {
+                  id: pinBtn
+                  bordered: true
+                  selected: root.providerInBar(orderCard.modelData)
+                  enabled: root.providerEnabled(orderCard.modelData)
+                  opacity: enabled ? (root.providerInBar(orderCard.modelData) ? 1.0 : 0.45) : 0.25
+                  iconText: "󰐃"
+                  tooltipText: strings.t("pinInBar")
+                  onClicked: root.toggleProviderInBar(orderCard.modelData)
+                }
 
-              Button {
-                id: downBtn
-                bordered: true
-                enabled: orderRow.index < root.orderedIds.length - 1
-                opacity: enabled ? 1.0 : 0.3
-                iconText: "󰁅"
-                onClicked: root.moveProvider(orderRow.modelData, 1)
+                Button {
+                  id: upBtn
+                  bordered: true
+                  enabled: orderCard.index > 0
+                  opacity: enabled ? 1.0 : 0.3
+                  iconText: "󰁝"
+                  onClicked: root.moveProvider(orderCard.modelData, -1)
+                }
+
+                Button {
+                  id: downBtn
+                  bordered: true
+                  enabled: orderCard.index < root.orderedIds.length - 1
+                  opacity: enabled ? 1.0 : 0.3
+                  iconText: "󰁅"
+                  onClicked: root.moveProvider(orderCard.modelData, 1)
+                }
               }
             }
           }
         }
 
         // TAB 3: Popup card
-        Column {
+        Flickable {
           visible: root.prefsTab === "card"
           width: parent.width
-          spacing: Style.space(10)
+          height: Math.min(cardTabCol.implicitHeight, Style.space(520))
+          contentWidth: width
+          contentHeight: cardTabCol.implicitHeight
+          clip: true
+          boundsBehavior: Flickable.StopAtBounds
 
           Column {
+            id: cardTabCol
             width: parent.width
-            spacing: Style.space(4)
+            spacing: Style.space(9)
 
-            Text {
+            // Layout & color card
+            Rectangle {
               width: parent.width
-              textFormat: Text.PlainText
-              text: strings.t("prefCardDensity")
-              color: Commons.Color.popups.text
-              opacity: 0.75
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-            }
+              height: cardStyleGroup.implicitHeight + Style.space(18)
+              radius: Style.space(8)
+              color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.11)
+              border.width: 1
+              border.color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.22)
 
-            Row {
-              width: parent.width
-              spacing: Style.space(6)
-
-              Button {
-                width: (parent.width - Style.space(6)) / 2
-                bordered: true
-                selected: root.cardDensity === "Detailed"
-                text: strings.t("densityDetailed")
-                onClicked: root.setPref("cardDensity", "Detailed")
-              }
-
-              Button {
-                width: (parent.width - Style.space(6)) / 2
-                bordered: true
-                selected: root.cardDensity === "Compact"
-                text: strings.t("densityCompact")
-                onClicked: root.setPref("cardDensity", "Compact")
-              }
-            }
-          }
-
-          Column {
-            width: parent.width
-            spacing: Style.space(4)
-
-            Text {
-              width: parent.width
-              textFormat: Text.PlainText
-              text: strings.t("prefColorMode")
-              color: Commons.Color.popups.text
-              opacity: 0.75
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-            }
-
-            Row {
-              width: parent.width
-              spacing: Style.space(6)
-
-              Button {
-                width: (parent.width - Style.space(6)) / 2
-                bordered: true
-                selected: root.colorMode === "Theme"
-                text: strings.t("colorTheme")
-                onClicked: root.setPref("colorMode", "Theme")
-              }
-
-              Button {
-                width: (parent.width - Style.space(6)) / 2
-                bordered: true
-                selected: root.colorMode === "Brand"
-                text: strings.t("colorBrand")
-                onClicked: root.setPref("colorMode", "Brand")
-              }
-            }
-          }
-
-          Rectangle {
-            width: parent.width
-            height: 1
-            color: Commons.Color.popups.border
-            opacity: 0.2
-          }
-
-          Column {
-            width: parent.width
-            spacing: Style.space(6)
-
-            Row {
-              width: parent.width
-              spacing: Style.space(8)
-
-              Text {
-                width: parent.width - q5hBtn.implicitWidth - Style.space(8)
+              Column {
+                id: cardStyleGroup
+                anchors.left: parent.left
+                anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                text: strings.t("prefQuota5h")
-                color: Commons.Color.popups.text
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
-              }
+                anchors.leftMargin: Style.space(10)
+                anchors.rightMargin: Style.space(10)
+                spacing: Style.space(10)
 
-              Button {
-                id: q5hBtn
-                bordered: true
-                selected: root.showQuota5h
-                text: root.showQuota5h ? strings.t("on") : strings.t("off")
-                onClicked: root.setPref("showQuota5h", !root.showQuota5h)
-              }
-            }
+                Column {
+                  width: parent.width
+                  spacing: Style.space(4)
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    text: strings.t("prefCardDensity")
+                    color: Commons.Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    font.bold: true
+                  }
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    text: strings.t("descCardDensity")
+                    color: Commons.Color.popups.text
+                    opacity: 0.58
+                    font.family: Style.font.family
+                    font.pixelSize: Math.max(10, Style.font.caption - 1)
+                  }
+                  Row {
+                    width: parent.width
+                    spacing: Style.space(6)
+                    Button {
+                      width: (parent.width - Style.space(6)) / 2
+                      bordered: true
+                      selected: root.cardDensity === "Detailed"
+                      text: strings.t("densityDetailed")
+                      onClicked: root.setPref("cardDensity", "Detailed")
+                    }
+                    Button {
+                      width: (parent.width - Style.space(6)) / 2
+                      bordered: true
+                      selected: root.cardDensity === "Compact"
+                      text: strings.t("densityCompact")
+                      onClicked: root.setPref("cardDensity", "Compact")
+                    }
+                  }
+                }
 
-            Row {
-              width: parent.width
-              spacing: Style.space(8)
-
-              Text {
-                width: parent.width - q7dBtn.implicitWidth - Style.space(8)
-                anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                text: strings.t("prefQuotaWeekly")
-                color: Commons.Color.popups.text
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
-              }
-
-              Button {
-                id: q7dBtn
-                bordered: true
-                selected: root.showQuotaWeekly
-                text: root.showQuotaWeekly ? strings.t("on") : strings.t("off")
-                onClicked: root.setPref("showQuotaWeekly", !root.showQuotaWeekly)
-              }
-            }
-
-            Row {
-              width: parent.width
-              spacing: Style.space(8)
-
-              Text {
-                width: parent.width - barsBtn.implicitWidth - Style.space(8)
-                anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                text: strings.t("prefProgressBars")
-                color: Commons.Color.popups.text
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
-              }
-
-              Button {
-                id: barsBtn
-                bordered: true
-                selected: root.showProgressBars
-                text: root.showProgressBars ? strings.t("on") : strings.t("off")
-                onClicked: root.setPref("showProgressBars", !root.showProgressBars)
-              }
-            }
-
-            Row {
-              width: parent.width
-              spacing: Style.space(8)
-
-              Text {
-                width: parent.width - resetBtn.implicitWidth - Style.space(8)
-                anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                text: strings.t("prefResetTime")
-                color: Commons.Color.popups.text
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
-              }
-
-              Button {
-                id: resetBtn
-                bordered: true
-                selected: root.showResetTime
-                text: root.showResetTime ? strings.t("on") : strings.t("off")
-                onClicked: root.setPref("showResetTime", !root.showResetTime)
-              }
-            }
-
-            Row {
-              width: parent.width
-              spacing: Style.space(8)
-
-              Text {
-                width: parent.width - unconfBtn.implicitWidth - Style.space(8)
-                anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                text: strings.t("prefShowUnconfigured")
-                color: Commons.Color.popups.text
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
-              }
-
-              Button {
-                id: unconfBtn
-                bordered: true
-                selected: root.showUnconfigured
-                text: root.showUnconfigured ? strings.t("on") : strings.t("off")
-                onClicked: root.setPref("showUnconfigured", !root.showUnconfigured)
+                Column {
+                  width: parent.width
+                  spacing: Style.space(4)
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    text: strings.t("prefColorMode")
+                    color: Commons.Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.caption
+                    font.bold: true
+                  }
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    text: strings.t("descColorMode")
+                    color: Commons.Color.popups.text
+                    opacity: 0.58
+                    font.family: Style.font.family
+                    font.pixelSize: Math.max(10, Style.font.caption - 1)
+                  }
+                  Row {
+                    width: parent.width
+                    spacing: Style.space(6)
+                    Button {
+                      width: (parent.width - Style.space(6)) / 2
+                      bordered: true
+                      selected: root.colorMode === "Theme"
+                      text: strings.t("colorTheme")
+                      onClicked: root.setPref("colorMode", "Theme")
+                    }
+                    Button {
+                      width: (parent.width - Style.space(6)) / 2
+                      bordered: true
+                      selected: root.colorMode === "Brand"
+                      text: strings.t("colorBrand")
+                      onClicked: root.setPref("colorMode", "Brand")
+                    }
+                  }
+                }
               }
             }
 
-            Row {
+            // Visible elements card
+            Rectangle {
               width: parent.width
-              spacing: Style.space(8)
+              height: cardTogglesGroup.implicitHeight + Style.space(18)
+              radius: Style.space(8)
+              color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.11)
+              border.width: 1
+              border.color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.22)
 
-              Text {
-                width: parent.width - tokBtn.implicitWidth - Style.space(8)
+              Column {
+                id: cardTogglesGroup
+                anchors.left: parent.left
+                anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                text: strings.t("prefShowTodayTokens")
-                color: Commons.Color.popups.text
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
-              }
+                anchors.leftMargin: Style.space(10)
+                anchors.rightMargin: Style.space(10)
+                spacing: Style.space(9)
 
-              Button {
-                id: tokBtn
-                bordered: true
-                selected: root.showTodayTokens
-                text: root.showTodayTokens ? strings.t("on") : strings.t("off")
-                onClicked: root.setPref("showTodayTokens", !root.showTodayTokens)
+                Row {
+                  width: parent.width
+                  spacing: Style.space(8)
+                  Column {
+                    width: parent.width - q5hBtn.implicitWidth - Style.space(8)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.space(1)
+                    Text { width: parent.width; textFormat: Text.PlainText; text: strings.t("prefQuota5h"); color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.caption; font.bold: true }
+                    Text { width: parent.width; textFormat: Text.PlainText; wrapMode: Text.WordWrap; text: strings.t("descQuota5h"); color: Commons.Color.popups.text; opacity: 0.58; font.family: Style.font.family; font.pixelSize: Math.max(10, Style.font.caption - 1) }
+                  }
+                  Button { id: q5hBtn; anchors.verticalCenter: parent.verticalCenter; bordered: true; selected: root.showQuota5h; text: root.showQuota5h ? strings.t("on") : strings.t("off"); onClicked: root.setPref("showQuota5h", !root.showQuota5h) }
+                }
+
+                Rectangle { width: parent.width; height: 1; color: Commons.Color.popups.border; opacity: 0.18 }
+
+                Row {
+                  width: parent.width
+                  spacing: Style.space(8)
+                  Column {
+                    width: parent.width - q7dBtn.implicitWidth - Style.space(8)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.space(1)
+                    Text { width: parent.width; textFormat: Text.PlainText; text: strings.t("prefQuotaWeekly"); color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.caption; font.bold: true }
+                    Text { width: parent.width; textFormat: Text.PlainText; wrapMode: Text.WordWrap; text: strings.t("descQuotaWeekly"); color: Commons.Color.popups.text; opacity: 0.58; font.family: Style.font.family; font.pixelSize: Math.max(10, Style.font.caption - 1) }
+                  }
+                  Button { id: q7dBtn; anchors.verticalCenter: parent.verticalCenter; bordered: true; selected: root.showQuotaWeekly; text: root.showQuotaWeekly ? strings.t("on") : strings.t("off"); onClicked: root.setPref("showQuotaWeekly", !root.showQuotaWeekly) }
+                }
+
+                Rectangle { width: parent.width; height: 1; color: Commons.Color.popups.border; opacity: 0.18 }
+
+                Row {
+                  width: parent.width
+                  spacing: Style.space(8)
+                  Column {
+                    width: parent.width - barsBtn.implicitWidth - Style.space(8)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.space(1)
+                    Text { width: parent.width; textFormat: Text.PlainText; text: strings.t("prefProgressBars"); color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.caption; font.bold: true }
+                    Text { width: parent.width; textFormat: Text.PlainText; wrapMode: Text.WordWrap; text: strings.t("descProgressBars"); color: Commons.Color.popups.text; opacity: 0.58; font.family: Style.font.family; font.pixelSize: Math.max(10, Style.font.caption - 1) }
+                  }
+                  Button { id: barsBtn; anchors.verticalCenter: parent.verticalCenter; bordered: true; selected: root.showProgressBars; text: root.showProgressBars ? strings.t("on") : strings.t("off"); onClicked: root.setPref("showProgressBars", !root.showProgressBars) }
+                }
+
+                Rectangle { width: parent.width; height: 1; color: Commons.Color.popups.border; opacity: 0.18 }
+
+                Row {
+                  width: parent.width
+                  spacing: Style.space(8)
+                  Column {
+                    width: parent.width - resetBtn.implicitWidth - Style.space(8)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.space(1)
+                    Text { width: parent.width; textFormat: Text.PlainText; text: strings.t("prefResetTime"); color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.caption; font.bold: true }
+                    Text { width: parent.width; textFormat: Text.PlainText; wrapMode: Text.WordWrap; text: strings.t("descResetTime"); color: Commons.Color.popups.text; opacity: 0.58; font.family: Style.font.family; font.pixelSize: Math.max(10, Style.font.caption - 1) }
+                  }
+                  Button { id: resetBtn; anchors.verticalCenter: parent.verticalCenter; bordered: true; selected: root.showResetTime; text: root.showResetTime ? strings.t("on") : strings.t("off"); onClicked: root.setPref("showResetTime", !root.showResetTime) }
+                }
+
+                Rectangle { width: parent.width; height: 1; color: Commons.Color.popups.border; opacity: 0.18 }
+
+                Row {
+                  width: parent.width
+                  spacing: Style.space(8)
+                  Column {
+                    width: parent.width - unconfBtn.implicitWidth - Style.space(8)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.space(1)
+                    Text { width: parent.width; textFormat: Text.PlainText; text: strings.t("prefShowUnconfigured"); color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.caption; font.bold: true }
+                    Text { width: parent.width; textFormat: Text.PlainText; wrapMode: Text.WordWrap; text: strings.t("descShowUnconfigured"); color: Commons.Color.popups.text; opacity: 0.58; font.family: Style.font.family; font.pixelSize: Math.max(10, Style.font.caption - 1) }
+                  }
+                  Button { id: unconfBtn; anchors.verticalCenter: parent.verticalCenter; bordered: true; selected: root.showUnconfigured; text: root.showUnconfigured ? strings.t("on") : strings.t("off"); onClicked: root.setPref("showUnconfigured", !root.showUnconfigured) }
+                }
+
+                Rectangle { width: parent.width; height: 1; color: Commons.Color.popups.border; opacity: 0.18 }
+
+                Row {
+                  width: parent.width
+                  spacing: Style.space(8)
+                  Column {
+                    width: parent.width - tokBtn.implicitWidth - Style.space(8)
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Style.space(1)
+                    Text { width: parent.width; textFormat: Text.PlainText; text: strings.t("prefShowTodayTokens"); color: Commons.Color.popups.text; font.family: Style.font.family; font.pixelSize: Style.font.caption; font.bold: true }
+                    Text { width: parent.width; textFormat: Text.PlainText; wrapMode: Text.WordWrap; text: strings.t("descShowTodayTokens"); color: Commons.Color.popups.text; opacity: 0.58; font.family: Style.font.family; font.pixelSize: Math.max(10, Style.font.caption - 1) }
+                  }
+                  Button { id: tokBtn; anchors.verticalCenter: parent.verticalCenter; bordered: true; selected: root.showTodayTokens; text: root.showTodayTokens ? strings.t("on") : strings.t("off"); onClicked: root.setPref("showTodayTokens", !root.showTodayTokens) }
+                }
               }
             }
           }
@@ -1909,75 +2263,108 @@ BarWidget {
         Column {
           visible: root.prefsTab === "alerts"
           width: parent.width
-          spacing: Style.space(10)
+          spacing: Style.space(9)
 
-          Column {
+          Rectangle {
             width: parent.width
-            spacing: Style.space(4)
+            height: alertsGroup.implicitHeight + Style.space(18)
+            radius: Style.space(8)
+            color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.11)
+            border.width: 1
+            border.color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.22)
 
-            Text {
-              width: parent.width
-              textFormat: Text.PlainText
-              text: strings.t("prefRefresh")
-              color: Commons.Color.popups.text
-              opacity: 0.75
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-            }
+            Column {
+              id: alertsGroup
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              anchors.leftMargin: Style.space(10)
+              anchors.rightMargin: Style.space(10)
+              spacing: Style.space(10)
 
-            Row {
-              width: parent.width
-              spacing: Style.space(4)
-
-              Repeater {
-                model: [60, 300, 900, 1800]
-
-                Button {
-                  required property int modelData
-                  width: (parent.width - Style.space(12)) / 4
-                  bordered: true
-                  selected: root.refreshIntervalSec === modelData
-                  text: strings.t("intervalShort").arg(Commons.I18n.formatNumber(Math.round(modelData / 60)))
-                  onClicked: root.setPref("refreshIntervalSec", modelData)
+              Column {
+                width: parent.width
+                spacing: Style.space(4)
+                Text {
+                  width: parent.width
+                  textFormat: Text.PlainText
+                  text: strings.t("prefRefresh")
+                  color: Commons.Color.popups.text
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                }
+                Text {
+                  width: parent.width
+                  textFormat: Text.PlainText
+                  wrapMode: Text.WordWrap
+                  text: strings.t("descRefresh")
+                  color: Commons.Color.popups.text
+                  opacity: 0.58
+                  font.family: Style.font.family
+                  font.pixelSize: Math.max(10, Style.font.caption - 1)
+                }
+                Row {
+                  width: parent.width
+                  spacing: Style.space(4)
+                  Repeater {
+                    model: [60, 300, 900, 1800]
+                    Button {
+                      required property int modelData
+                      width: (parent.width - Style.space(12)) / 4
+                      bordered: true
+                      selected: root.refreshIntervalSec === modelData
+                      text: strings.t("intervalShort").arg(Commons.I18n.formatNumber(Math.round(modelData / 60)))
+                      onClicked: root.setPref("refreshIntervalSec", modelData)
+                    }
+                  }
                 }
               }
-            }
-          }
 
-          Column {
-            width: parent.width
-            spacing: Style.space(4)
+              Rectangle { width: parent.width; height: 1; color: Commons.Color.popups.border; opacity: 0.18 }
 
-            Text {
-              width: parent.width
-              textFormat: Text.PlainText
-              text: strings.t("prefThresholds")
-              color: Commons.Color.popups.text
-              opacity: 0.75
-              font.family: Style.font.family
-              font.pixelSize: Style.font.caption
-            }
-
-            Row {
-              width: parent.width
-              spacing: Style.space(4)
-
-              Repeater {
-                model: [
-                  { w: 60, c: 80 },
-                  { w: 75, c: 90 },
-                  { w: 80, c: 95 }
-                ]
-
-                Button {
-                  required property var modelData
-                  width: (parent.width - Style.space(8)) / 3
-                  bordered: true
-                  selected: root.warningThreshold === modelData.w && root.criticalThreshold === modelData.c
-                  text: strings.t("prefThresholdValue")
-                    .arg(Commons.I18n.formatNumber(modelData.w))
-                    .arg(Commons.I18n.formatNumber(modelData.c))
-                  onClicked: root.setThresholds(modelData.w, modelData.c)
+              Column {
+                width: parent.width
+                spacing: Style.space(4)
+                Text {
+                  width: parent.width
+                  textFormat: Text.PlainText
+                  text: strings.t("prefThresholds")
+                  color: Commons.Color.popups.text
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.caption
+                  font.bold: true
+                }
+                Text {
+                  width: parent.width
+                  textFormat: Text.PlainText
+                  wrapMode: Text.WordWrap
+                  text: strings.t("descThresholds")
+                  color: Commons.Color.popups.text
+                  opacity: 0.58
+                  font.family: Style.font.family
+                  font.pixelSize: Math.max(10, Style.font.caption - 1)
+                }
+                Row {
+                  width: parent.width
+                  spacing: Style.space(4)
+                  Repeater {
+                    model: [
+                      { w: 60, c: 80 },
+                      { w: 75, c: 90 },
+                      { w: 80, c: 95 }
+                    ]
+                    Button {
+                      required property var modelData
+                      width: (parent.width - Style.space(8)) / 3
+                      bordered: true
+                      selected: root.warningThreshold === modelData.w && root.criticalThreshold === modelData.c
+                      text: strings.t("prefThresholdValue")
+                        .arg(Commons.I18n.formatNumber(modelData.w))
+                        .arg(Commons.I18n.formatNumber(modelData.c))
+                      onClicked: root.setThresholds(modelData.w, modelData.c)
+                    }
+                  }
                 }
               }
             }
@@ -1985,17 +2372,40 @@ BarWidget {
 
           Rectangle {
             width: parent.width
-            height: 1
-            color: Commons.Color.popups.border
-            opacity: 0.2
-          }
+            height: resetGroup.implicitHeight + Style.space(16)
+            radius: Style.space(8)
+            color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.08)
+            border.width: 1
+            border.color: Qt.rgba(Commons.Color.popups.border.r, Commons.Color.popups.border.g, Commons.Color.popups.border.b, 0.2)
 
-          Button {
-            width: parent.width
-            bordered: true
-            iconText: "󰁯"
-            text: strings.t("resetPrefs")
-            onClicked: root.resetAllPrefs()
+            Column {
+              id: resetGroup
+              anchors.left: parent.left
+              anchors.right: parent.right
+              anchors.verticalCenter: parent.verticalCenter
+              anchors.leftMargin: Style.space(10)
+              anchors.rightMargin: Style.space(10)
+              spacing: Style.space(6)
+
+              Text {
+                width: parent.width
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+                text: strings.t("descResetPrefs")
+                color: Commons.Color.popups.text
+                opacity: 0.58
+                font.family: Style.font.family
+                font.pixelSize: Math.max(10, Style.font.caption - 1)
+              }
+
+              Button {
+                width: parent.width
+                bordered: true
+                iconText: "󰁯"
+                text: strings.t("resetPrefs")
+                onClicked: root.resetAllPrefs()
+              }
+            }
           }
         }
       }

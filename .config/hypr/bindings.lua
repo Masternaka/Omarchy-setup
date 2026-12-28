@@ -76,3 +76,7 @@ for _, key in ipairs({"Alt_L", "Alt_R"}) do
   hl.bind(key, function() hl.dispatch(hl.dsp.global("gabriel.alttab:accept")) end,
     { release = true, ignore_mods = true, non_consuming = true, transparent = true })
 end
+
+require("hypr.terminal-f1")
+o.bind("SUPER + F1", "Afficher ou masquer le scratchpad F1", hl.dsp.workspace.toggle_special("scratchpad-f1"))
+o.bind("SUPER + ALT + F1", "Envoyer la fenêtre au scratchpad F1", hl.dsp.window.move({ workspace = "special:scratchpad-f1", follow = false }))

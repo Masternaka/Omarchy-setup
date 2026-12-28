@@ -9,13 +9,36 @@ GUARD = Path.home() / ".local/bin/aur-guard"
 LOG = Path.home() / ".local/state/aur-guard/historique.jsonl"
 
 
+def _yay_config_path():
+    custom = os.getenv("YAY_CONFIG")
+    if custom:
+        return Path(custom)
+    xdg = Path(os.getenv("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return xdg / "yay/config.json"
+
+
+def _read_makepkgbin_from_file():
+    path = _yay_config_path()
+    try:
+        config = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if isinstance(config, dict) and isinstance(config.get("makepkgbin"), str):
+        return config["makepkgbin"]
+    return None
+
+
 def configured():
     if not GUARD.is_file() or not os.access(GUARD, os.X_OK):
         return False
+    expected = str(GUARD)
+    from_file = _read_makepkgbin_from_file()
+    if from_file is not None:
+        return from_file == expected
     try:
         proc = subprocess.run(["yay", "-Pg"], capture_output=True, timeout=5, check=True)
         config = json.loads(proc.stdout)
-        return isinstance(config, dict) and config.get("makepkgbin") == str(GUARD)
+        return isinstance(config, dict) and config.get("makepkgbin") == expected
     except (OSError, subprocess.SubprocessError, ValueError):
         return False
 

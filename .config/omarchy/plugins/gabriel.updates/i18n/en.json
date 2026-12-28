@@ -11,12 +11,6 @@
   "sectionFlatpak": "Flatpak (%1)",
   "refresh": "Refresh",
   "updateAll": "Update all",
-  "tooltipUpToDate": "No pending updates (right-click to refresh)",
-  "tooltipPending": {
-    "one": "%1 pending update",
-    "other": "%1 pending updates"
-  },
-  "tooltipChecking": "Checking for updates...",
   "intervalMinutes": "Interval (min)",
   "checkArch": "Arch repositories",
   "checkAur": "AUR",

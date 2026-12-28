@@ -45,6 +45,8 @@
           "id": "omarchy.weather"
         },
         {
+          "checkAur": true,
+          "checkFlatpak": false,
           "id": "gabriel.updates",
           "readUrls": [
             "https://archlinux.org/news/breaking-changes-for-all-users-of-varnish-which-is-renamed-to-vinyl-cache/",
@@ -55,20 +57,19 @@
             "https://archlinux.org/news/mkinitcpio-42-requires-manual-intervention-for-tpm2-based-unlocking-of-luks-devices/",
             "https://archlinux.org/news/update-to-ca-certificates-mozilla-31311-1-to-prevent-man-in-the-middle-attacks/",
             "https://archlinux.org/news/update-to-php-8512-andor-php-legacy-8336-to-prevent-remote-code-execution/"
-          ],
-          "checkAur": true,
-          "checkFlatpak": false
+          ]
         },
         {
-          "id": "gabriel.ai-usage",
           "barDisplay": "Active",
-          "barMetric": "Both (5h & 7d)",
-          "barFormat": "Compact",
-          "barLabelStyle": "Short",
-          "barSeparator": " / ",
-          "popupOnClick": true,
+          "barFormat": "Labeled",
           "barIcon": "none",
+          "barLabelStyle": "Short",
+          "barMetric": "Both (5h & 7d)",
+          "barSeparator": " / ",
           "cardDensity": "Detailed",
+          "id": "gabriel.ai-usage",
+          "popupOnClick": true,
+          "showProgressBars": true,
           "showProviderLogos": true
         },
         {
@@ -133,6 +134,7 @@
     "background": "auto",
     "pinned": [
       "folio",
+      "com.thisisgm.flea",
       "omarchy-browser",
       "omarchy-terminal",
       "omarchy-agent",

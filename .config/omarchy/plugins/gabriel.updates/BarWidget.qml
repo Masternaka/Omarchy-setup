@@ -58,6 +58,7 @@ BarWidget {
   readonly property int flatpakCount: results.flatpak?.total ?? 0
   readonly property int totalCount: archCount + aurCount + flatpakCount
   readonly property string scriptPath: Qt.resolvedUrl("check-updates.py").toString().replace(/^file:\/\//, "")
+  readonly property string runScriptPath: Qt.resolvedUrl("run-updates.sh").toString().replace(/^file:\/\//, "")
   readonly property string statusText: checking ? strings.t("checking")
     : failure ? strings.t("error") + " · " + failure
     : totalCount ? strings.tn("pending", totalCount).arg(Commons.I18n.formatNumber(totalCount))
@@ -101,7 +102,7 @@ BarWidget {
           const data = JSON.parse(text)
           root.newsStale = data.stale
           root.news = data.items
-          if (root.setting("notifyNews", true) && root.unread.some(n => n.fresh))
+          if (root.setting("notifyNews", true) && root.unread.some(n => n.fresh) && root.isPrimaryInstance())
             Quickshell.execDetached(["notify-send", "-a", "Omarchy", strings.t("newsTitle"), strings.t("newNews")])
         } catch (e) {
           root.newsStale = true
@@ -113,6 +114,11 @@ BarWidget {
   visible: guardMissing || popupOpen || unread.length > 0 || !sources || totalCount > 0 || failure !== "" || !setting("hideWhenEmpty", true)
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
+
+  function isPrimaryInstance() {
+    const peers = bar && bar.moduleWidgets ? bar.moduleWidgets(moduleName) : []
+    return !peers.length || peers[0] === root
+  }
 
   function close() {
     confirming = false
@@ -150,11 +156,9 @@ BarWidget {
     }
     failure = errors.join(", ")
     results = next
-    if (changed && setting("notify", false)) {
-      const peers = bar && bar.moduleWidgets ? bar.moduleWidgets(moduleName) : []
-      if (!peers.length || peers[0] === root)
-        Quickshell.execDetached(["notify-send", "-a", "Omarchy", strings.t("title"),
-          strings.tn("pending", totalCount).arg(Commons.I18n.formatNumber(totalCount))])
+    if (changed && setting("notify", false) && isPrimaryInstance()) {
+      Quickshell.execDetached(["notify-send", "-a", "Omarchy", strings.t("title"),
+        strings.tn("pending", totalCount).arg(Commons.I18n.formatNumber(totalCount))])
     }
   }
 
@@ -191,16 +195,11 @@ BarWidget {
       return
     }
     root.close()
-    var hasArchOrAur = root.archCount > 0 || root.aurCount > 0
-    var hasFlatpak = root.flatpakCount > 0
-    const steps = []
-    if (hasArchOrAur) {
-      steps.push('python3 "$HOME/.config/omarchy/plugins/gabriel.updates/guard_status.py" --require')
-      steps.push("omarchy-update")
-    }
-    if (hasFlatpak) steps.push("flatpak update")
-    const script = steps.join(" && ") + "; code=$?; omarchy-shell gabriel.updates refresh; exit $code"
-    root.bar.run("omarchy-launch-floating-terminal-with-presentation bash -c '" + script + "'")
+    const args = []
+    if (root.archCount > 0 || root.aurCount > 0) args.push("--system")
+    if (root.flatpakCount > 0) args.push("--flatpak")
+    const cmd = Commons.Util.shellQuote(root.runScriptPath) + " " + args.join(" ")
+    root.bar.run("omarchy-launch-floating-terminal-with-presentation " + Commons.Util.shellQuote(cmd))
   }
 
   Commons.Translations {
@@ -260,7 +259,7 @@ BarWidget {
       : "󰏕"
     dimmed: !root.guardMissing && !root.unread.length && root.totalCount === 0 && !root.failure
     active: root.guardMissing || root.newsAlert || !!root.failure || (root.totalCount > 0 && root.setting("colorByCount", false))
-    activeColor: root.guardMissing ? Commons.Color.urgent : root.newsAlert ? "#f59e42" : root.failure || root.totalCount >= 50 ? Commons.Color.urgent
+    activeColor: root.guardMissing ? Commons.Color.urgent : root.newsAlert ? Commons.Color.warning : root.failure || root.totalCount >= 50 ? Commons.Color.urgent
       : root.totalCount >= 10 ? Commons.Color.warning : Commons.Color.accent
     tooltipText: root.statusText + "\n" + root.guardLabel + (root.unread.length ? " · " + root.newsLabel : "")
     onPressed: function(mouseButton) {
@@ -363,7 +362,8 @@ BarWidget {
             fontSize: Style.font.caption
             onClicked: {
               root.close()
-              root.bar.run('omarchy-launch-floating-terminal-with-presentation "$HOME/.local/bin/aur-guard" historique')
+              const cmd = Commons.Util.shellQuote(root.runScriptPath) + " --guard-history"
+              root.bar.run("omarchy-launch-floating-terminal-with-presentation " + Commons.Util.shellQuote(cmd))
             }
           }
         }

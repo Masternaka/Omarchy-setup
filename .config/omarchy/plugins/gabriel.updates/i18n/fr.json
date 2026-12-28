@@ -11,12 +11,6 @@
   "sectionFlatpak": "Flatpak (%1)",
   "refresh": "Actualiser",
   "updateAll": "Tout mettre à jour",
-  "tooltipUpToDate": "Aucune mise à jour (clic droit pour actualiser)",
-  "tooltipPending": {
-    "one": "%1 mise à jour disponible",
-    "other": "%1 mises à jour disponibles"
-  },
-  "tooltipChecking": "Vérification des mises à jour...",
   "intervalMinutes": "Intervalle (min)",
   "checkArch": "Dépôts Arch",
   "checkAur": "AUR",
