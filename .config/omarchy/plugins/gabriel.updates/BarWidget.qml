@@ -10,6 +10,31 @@ BarWidget {
   id: root
   moduleName: "gabriel.updates"
 
+  property var guard: null
+  readonly property bool guardMissing: guard !== null && guard.active !== true
+  readonly property bool systemPending: archCount > 0 || aurCount > 0
+  readonly property string guardLabel: strings.t(guard === null ? "guardChecking"
+    : guardMissing ? "guardMissing" : "guardReady")
+
+  function refreshGuard() {
+    if (ready && !guardProc.running) guardProc.running = true
+  }
+
+  onPopupOpenChanged: if (popupOpen) refreshGuard()
+
+  Process {
+    id: guardProc
+    command: ["python3", Qt.resolvedUrl("guard_status.py").toString().replace(/^file:\/\//, "")]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        try { root.guard = JSON.parse(text) || {} }
+        catch (error) { root.guard = {} }
+      }
+    }
+    onExited: function(code) { if (code !== 0) root.guard = {} }
+  }
+
   property bool checking: false
   property bool popupOpen: false
   property bool preferencesOpen: false
@@ -85,7 +110,7 @@ BarWidget {
     }
   }
 
-  visible: popupOpen || unread.length > 0 || !sources || totalCount > 0 || failure !== "" || !setting("hideWhenEmpty", true)
+  visible: guardMissing || popupOpen || unread.length > 0 || !sources || totalCount > 0 || failure !== "" || !setting("hideWhenEmpty", true)
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
@@ -134,6 +159,7 @@ BarWidget {
   }
 
   function refresh() {
+    refreshGuard()
     checkNews()
     if (!ready || !sources) return
     if (checkProc.running) {
@@ -158,6 +184,7 @@ BarWidget {
 
   function runUpdates() {
     if (!root.bar || root.totalCount === 0) return
+    if (systemPending && (guardProc.running || guard?.active !== true)) return
     if (root.newsEnabled && newsProc.running && (archCount || aurCount)) return
     if (root.warn && !root.confirming) {
       root.confirming = true
@@ -166,15 +193,14 @@ BarWidget {
     root.close()
     var hasArchOrAur = root.archCount > 0 || root.aurCount > 0
     var hasFlatpak = root.flatpakCount > 0
-    var cmd = ""
-    if (hasArchOrAur && hasFlatpak) {
-      cmd = "omarchy-launch-floating-terminal-with-presentation bash -c 'omarchy-update && flatpak update; omarchy-shell gabriel.updates refresh'"
-    } else if (hasArchOrAur) {
-      cmd = "omarchy-launch-floating-terminal-with-presentation bash -c 'omarchy-update; omarchy-shell gabriel.updates refresh'"
-    } else if (hasFlatpak) {
-      cmd = "omarchy-launch-floating-terminal-with-presentation bash -c 'flatpak update; omarchy-shell gabriel.updates refresh'"
+    const steps = []
+    if (hasArchOrAur) {
+      steps.push('python3 "$HOME/.config/omarchy/plugins/gabriel.updates/guard_status.py" --require')
+      steps.push("omarchy-update")
     }
-    if (cmd.length > 0) root.bar.run(cmd)
+    if (hasFlatpak) steps.push("flatpak update")
+    const script = steps.join(" && ") + "; code=$?; omarchy-shell gabriel.updates refresh; exit $code"
+    root.bar.run("omarchy-launch-floating-terminal-with-presentation bash -c '" + script + "'")
   }
 
   Commons.Translations {
@@ -232,11 +258,11 @@ BarWidget {
     text: root.totalCount > 0 && root.setting("showCount", true)
       ? ("󰏕 " + Commons.I18n.formatNumber(root.totalCount))
       : "󰏕"
-    dimmed: !root.unread.length && root.totalCount === 0 && !root.failure
-    active: root.newsAlert || !!root.failure || (root.totalCount > 0 && root.setting("colorByCount", false))
-    activeColor: root.newsAlert ? "#f59e42" : root.failure || root.totalCount >= 50 ? Commons.Color.urgent
+    dimmed: !root.guardMissing && !root.unread.length && root.totalCount === 0 && !root.failure
+    active: root.guardMissing || root.newsAlert || !!root.failure || (root.totalCount > 0 && root.setting("colorByCount", false))
+    activeColor: root.guardMissing ? Commons.Color.urgent : root.newsAlert ? "#f59e42" : root.failure || root.totalCount >= 50 ? Commons.Color.urgent
       : root.totalCount >= 10 ? Commons.Color.warning : Commons.Color.accent
-    tooltipText: root.statusText + (root.unread.length ? " · " + root.newsLabel : "")
+    tooltipText: root.statusText + "\n" + root.guardLabel + (root.unread.length ? " · " + root.newsLabel : "")
     onPressed: function(mouseButton) {
       if (mouseButton === Qt.RightButton) {
         root.refresh()
@@ -308,6 +334,62 @@ BarWidget {
           iconSpinning: root.checking
           tooltipText: strings.t("refresh")
           onClicked: root.refresh()
+        }
+      }
+
+      Column {
+        visible: !root.preferencesOpen
+        width: parent.width
+        spacing: Style.space(3)
+
+        Row {
+          width: parent.width
+          spacing: Style.space(6)
+          Text {
+            width: parent.width - historyButton.width - parent.spacing
+            anchors.verticalCenter: parent.verticalCenter
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            text: root.guardLabel
+            font.family: Style.font.family
+            font.pixelSize: Style.font.body
+            font.bold: true
+            color: root.guardMissing ? Commons.Color.urgent : Commons.Color.accent
+          }
+          Button {
+            id: historyButton
+            enabled: !!root.guard?.last && !root.guardMissing
+            text: strings.t("guardHistory")
+            fontSize: Style.font.caption
+            onClicked: {
+              root.close()
+              root.bar.run('omarchy-launch-floating-terminal-with-presentation "$HOME/.local/bin/aur-guard" historique')
+            }
+          }
+        }
+
+        Text {
+          width: parent.width
+          textFormat: Text.PlainText
+          wrapMode: Text.Wrap
+          text: root.guardMissing ? strings.t("guardWarning") : strings.t("guardHint")
+          color: root.guardMissing ? Commons.Color.warning : Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.caption
+        }
+
+        Text {
+          readonly property var review: root.guard?.last
+          visible: !!review
+          width: parent.width
+          textFormat: Text.PlainText
+          wrapMode: Text.Wrap
+          text: !review ? "" : strings.t("guardLast").arg(review.date).arg(review.package)
+            .arg(strings.t(review.blocked ? "guardBlocked" : "guardAllowed"))
+          color: review?.blocked ? Commons.Color.urgent : review?.risk === "modéré"
+            ? Commons.Color.warning : Commons.Color.popups.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.caption
         }
       }
 
@@ -649,8 +731,11 @@ BarWidget {
         width: parent.width
         bordered: true
         iconText: "󰚰"
-        enabled: !(root.newsEnabled && newsProc.running && (root.archCount || root.aurCount))
-        text: !enabled ? strings.t("loadingNews") : root.confirming && root.warn ? strings.t("proceed")
+        enabled: !root.systemPending || (root.guard?.active === true && !guardProc.running
+          && !(root.newsEnabled && newsProc.running))
+        text: root.systemPending && (root.guardMissing || !root.guard || guardProc.running)
+          ? strings.t(root.guardMissing ? "guardStopped" : "guardChecking")
+          : !enabled ? strings.t("loadingNews") : root.confirming && root.warn ? strings.t("proceed")
           : strings.t(!root.flatpakCount ? "system" : (root.archCount || root.aurCount) ? "updateAll" : "flatpakOnly")
         onClicked: root.runUpdates()
       }

@@ -48,5 +48,15 @@
   "warning": "Unread articles mention manual intervention. Check whether they apply to your system before continuing.",
   "cancel": "Cancel",
   "proceed": "Continue update",
-  "loadingNews": "Checking news…"
+  "loadingNews": "Checking news…",
+  "guardChecking": "Checking AUR Guard…",
+  "guardReady": "AUR Guard · configured",
+  "guardMissing": "AUR Guard · inactive",
+  "guardHistory": "History",
+  "guardHint": "AUR recipes are checked before building.",
+  "guardWarning": "Check your yay configuration, then refresh the widget.",
+  "guardLast": "Last check · %1\n%2 · %3",
+  "guardAllowed": "allowed",
+  "guardBlocked": "blocked",
+  "guardStopped": "System update paused"
 }

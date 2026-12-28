@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "id": "gabriel.updates",
   "name": "System Updates",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": "gabriel",
-  "description": "Checks for pending Arch, AUR, and Flatpak updates",
+  "description": "Checks Arch, AUR and Flatpak updates and shows AUR Guard status",
   "kinds": [
     "bar-widget"
   ],
@@ -13,7 +13,7 @@
   },
   "barWidget": {
     "displayName": "System Updates",
-    "description": "Checks for pending Arch, AUR, and Flatpak updates",
+    "description": "Checks Arch, AUR and Flatpak updates and shows AUR Guard status",
     "category": "System",
     "allowMultiple": false,
     "defaultSection": "centerEnd",

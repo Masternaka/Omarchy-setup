@@ -99,6 +99,32 @@ Item {
     return workspaceLabelForId(win?.workspace?.id || 0, win?.workspace?.name || "")
   }
 
+  function windowsOnWorkspace(hyprId, winList, overrides) {
+    var out = []
+    var list = winList || []
+    for (var i = 0; i < list.length; i++) {
+      var w = list[i]
+      var addr = windowAddress(w)
+      var wsId = (addr && overrides && overrides[addr] !== undefined)
+        ? overrides[addr].wsId
+        : (w?.workspace?.id || 0)
+      if (wsId === hyprId) out.push(w)
+    }
+    return out
+  }
+
+  function appIconForWindow(winData) {
+    var w = winData?.wayland
+    var entry = w ? DesktopEntries.heuristicLookup(w.appId) : null
+    return Quickshell.iconPath(entry?.icon || "application-x-executable", "application-x-executable")
+  }
+
+  function appNameForWindow(winData) {
+    var w = winData?.wayland
+    var entry = w ? DesktopEntries.heuristicLookup(w.appId) : null
+    return entry?.name || w?.appId || "—"
+  }
+
   function monitorTargets() {
     var monitors = sortedMonitors()
     var result = []
@@ -257,11 +283,26 @@ Item {
     WlrLayershell.namespace: "gabriel-alttab"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-    readonly property int tileWidth: Math.min(Style.space(262), (screen?.width || 800) - Style.space(64))
-    readonly property int capacity: Math.max(1, Math.floor(((screen?.width || 800) - Style.space(64)) / tileWidth))
+
+    readonly property int maxPanelWidth: (screen?.width || 1280) - Style.space(64)
+    readonly property int monitorCount: Math.max(1, root.sortedMonitors().length)
+    readonly property int totalWsSlots: monitorCount * 5
+    readonly property int wsCardWidth: Math.max(
+      Style.space(76),
+      Math.min(
+        Style.space(124),
+        Math.floor((maxPanelWidth - Style.space(48) - (monitorCount - 1) * Style.space(14) - monitorCount * Style.space(20) - (totalWsSlots - monitorCount) * Style.space(8)) / Math.max(1, totalWsSlots))
+      )
+    )
+    readonly property int wsCardHeight: Math.round(wsCardWidth * 0.62)
+
+    readonly property int tileWidth: Math.min(Style.space(172), maxPanelWidth - Style.space(24))
+    readonly property int capacity: Math.max(1, Math.floor((maxPanelWidth - Style.space(24)) / tileWidth))
     readonly property int listWidth: Math.min(capacity, Math.max(1, root.windows.length)) * tileWidth + Style.space(24)
-    implicitWidth: Math.max(listWidth, targetBar.implicitWidth + Style.space(48))
-    implicitHeight: list.height + targetBar.implicitHeight + Style.space(116)
+
+    implicitWidth: Math.min(maxPanelWidth, Math.max(listWidth, workspaceBar.implicitWidth + Style.space(48)))
+    implicitHeight: Style.space(14) + headerLabel.implicitHeight + Style.space(12) + workspaceBar.implicitHeight + Style.space(14) + Style.space(1) + Style.space(12) + list.height + Style.space(12) + hintLabel.implicitHeight + Style.space(14)
+
     Rectangle {
       id: panelRect
       anchors.fill: parent
@@ -290,17 +331,255 @@ Item {
       Keys.onReleased: event => {
         if (event.key === Qt.Key_Alt && !event.isAutoRepeat) root.onAltReleased()
       }
+
       Label {
-        x: Style.space(24); y: Style.space(14)
+        id: headerLabel
+        anchors.left: parent.left
+        anchors.leftMargin: Style.space(24)
+        anchors.top: parent.top
+        anchors.topMargin: Style.space(14)
         font.bold: true
         text: strings.t("title")
       }
+
+      Row {
+        id: workspaceBar
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: headerLabel.bottom
+        anchors.topMargin: Style.space(12)
+        spacing: Style.space(14)
+
+        Repeater {
+          model: root.opened ? root.monitorTargets() : []
+          delegate: Rectangle {
+            id: monBox
+            required property var modelData
+            implicitWidth: monColumn.implicitWidth + Style.space(16)
+            implicitHeight: monColumn.implicitHeight + Style.space(14)
+            radius: Style.space(9)
+            color: monDrop.containsDrag ? "#26ffffff" : "#14ffffff"
+            border.color: monDrop.containsDrag ? Commons.Color.popups.text : Commons.Color.popups.border
+            border.width: monDrop.containsDrag ? Style.space(2) : 1
+
+            Column {
+              id: monColumn
+              anchors.centerIn: parent
+              spacing: Style.space(6)
+
+              Item {
+                id: monHeader
+                width: wsRow.implicitWidth
+                height: monHeaderLabel.implicitHeight + Style.space(2)
+
+                Label {
+                  id: monHeaderLabel
+                  anchors.left: parent.left
+                  anchors.verticalCenter: parent.verticalCenter
+                  font.pixelSize: Style.font.bodySmall
+                  font.bold: true
+                  opacity: monDrop.containsDrag ? 1.0 : 0.72
+                  text: monBox.modelData.name
+                }
+
+                DropArea {
+                  id: monDrop
+                  anchors.fill: parent
+                  onDropped: drop => {
+                    if (drop.source?.winData) {
+                      root.moveWindow(drop.source.winData, monBox.modelData.activeId, monBox.modelData.name)
+                    }
+                  }
+                }
+
+                MouseArea {
+                  anchors.fill: parent
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: {
+                    var win = root.windows[root.selected]
+                    if (win) root.moveWindow(win, monBox.modelData.activeId, monBox.modelData.name)
+                  }
+                }
+              }
+
+              Row {
+                id: wsRow
+                spacing: Style.space(8)
+
+                Repeater {
+                  model: monBox.modelData.slots
+                  delegate: Rectangle {
+                    id: wsCard
+                    required property var modelData
+                    readonly property var wsWindows: root.windowsOnWorkspace(modelData.hyprId, root.windows, root.movedOverrides)
+                    readonly property bool isCurrentWinWs: {
+                      var win = root.windows[root.selected]
+                      return win ? root.windowWorkspaceId(win) === modelData.hyprId : false
+                    }
+                    readonly property bool dropHover: wsDrop.containsDrag
+                    readonly property bool hovered: wsMouse.containsMouse
+
+                    width: panel.wsCardWidth
+                    height: panel.wsCardHeight
+                    radius: Style.space(7)
+                    color: dropHover ? Commons.Color.popups.text
+                         : (hovered ? "#30ffffff"
+                         : (isCurrentWinWs ? "#24ffffff"
+                         : (modelData.isActive ? "#1affffff" : "#26000000")))
+                    border.color: (dropHover || isCurrentWinWs || modelData.isActive)
+                                ? Commons.Color.popups.text
+                                : Commons.Color.popups.border
+                    border.width: (dropHover || isCurrentWinWs) ? Style.space(2) : 1
+                    scale: dropHover ? 1.05 : 1.0
+
+                    Behavior on scale {
+                      NumberAnimation {
+                        duration: Style.duration(140)
+                        easing.type: Easing.Bezier
+                        easing.bezierCurve: Style.easeOut
+                      }
+                    }
+
+                    // Workspace number badge (top-left)
+                    Rectangle {
+                      id: wsNumBadge
+                      anchors.top: parent.top
+                      anchors.left: parent.left
+                      anchors.margins: Style.space(4)
+                      height: Style.space(17)
+                      width: Math.max(Style.space(18), wsNumText.implicitWidth + Style.space(8))
+                      radius: Style.space(4)
+                      color: wsCard.dropHover
+                           ? Commons.Color.popups.background
+                           : (wsCard.modelData.isActive ? Commons.Color.popups.text : "#66000000")
+
+                      Label {
+                        id: wsNumText
+                        anchors.centerIn: parent
+                        font.pixelSize: Style.font.caption
+                        font.bold: true
+                        color: wsCard.dropHover
+                             ? Commons.Color.popups.text
+                             : (wsCard.modelData.isActive ? Commons.Color.popups.background : Commons.Color.popups.text)
+                        text: wsCard.modelData.label
+                      }
+                    }
+
+                    // Mini representation of windows currently on this workspace
+                    Flow {
+                      anchors.left: parent.left
+                      anchors.right: parent.right
+                      anchors.bottom: parent.bottom
+                      anchors.top: wsNumBadge.bottom
+                      anchors.leftMargin: Style.space(5)
+                      anchors.rightMargin: Style.space(5)
+                      anchors.topMargin: Style.space(3)
+                      anchors.bottomMargin: Style.space(5)
+                      spacing: Style.space(4)
+                      clip: true
+
+                      Repeater {
+                        model: wsCard.wsWindows.slice(0, 4)
+                        delegate: Rectangle {
+                          required property var modelData
+                          readonly property bool isSelectedWin: root.windows[root.selected] === modelData
+                          readonly property int miniCount: Math.min(4, wsCard.wsWindows.length)
+                          width: miniCount <= 1
+                               ? (wsCard.width - Style.space(10))
+                               : Math.floor((wsCard.width - Style.space(14)) / 2)
+                          height: miniCount <= 2
+                                ? (wsCard.height - wsNumBadge.height - Style.space(12))
+                                : Math.floor((wsCard.height - wsNumBadge.height - Style.space(16)) / 2)
+                          radius: Style.space(4)
+                          color: wsCard.dropHover
+                               ? "#33000000"
+                               : (isSelectedWin ? "#44ffffff" : "#40000000")
+                          border.color: isSelectedWin
+                                      ? (wsCard.dropHover ? Commons.Color.popups.background : Commons.Color.popups.text)
+                                      : Commons.Color.popups.border
+                          border.width: 1
+
+                          Image {
+                            anchors.centerIn: parent
+                            width: Math.min(Style.space(18), Math.min(parent.width, parent.height) - Style.space(4))
+                            height: width
+                            source: root.appIconForWindow(modelData)
+                            smooth: true
+                          }
+                        }
+                      }
+                    }
+
+                    // Overflow badge when a workspace has more than 4 windows
+                    Rectangle {
+                      visible: wsCard.wsWindows.length > 4
+                      anchors.top: parent.top
+                      anchors.right: parent.right
+                      anchors.margins: Style.space(4)
+                      height: Style.space(16)
+                      width: overflowLabel.implicitWidth + Style.space(6)
+                      radius: Style.space(4)
+                      color: wsCard.dropHover ? Commons.Color.popups.background : "#88000000"
+
+                      Label {
+                        id: overflowLabel
+                        anchors.centerIn: parent
+                        font.pixelSize: Style.font.caption
+                        font.bold: true
+                        color: Commons.Color.popups.text
+                        text: "+" + String(wsCard.wsWindows.length - 4)
+                      }
+                    }
+
+                    DropArea {
+                      id: wsDrop
+                      anchors.fill: parent
+                      onDropped: drop => {
+                        if (drop.source?.winData) {
+                          root.moveWindow(drop.source.winData, wsCard.modelData.hyprId, wsCard.modelData.monitorName)
+                        }
+                      }
+                    }
+
+                    MouseArea {
+                      id: wsMouse
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: {
+                        var win = root.windows[root.selected]
+                        if (win) root.moveWindow(win, wsCard.modelData.hyprId, wsCard.modelData.monitorName)
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      Rectangle {
+        id: separator
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: Style.space(20)
+        anchors.rightMargin: Style.space(20)
+        anchors.top: workspaceBar.bottom
+        anchors.topMargin: Style.space(14)
+        height: Style.space(1)
+        color: Commons.Color.popups.border
+        opacity: 0.45
+      }
+
       ListView {
         id: list
-        x: Style.space(12); y: Style.space(46)
-        width: parent.width - 2*x
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: separator.bottom
+        anchors.topMargin: Style.space(12)
+        width: Math.min(parent.width - Style.space(24), Math.max(1, root.windows.length) * panel.tileWidth)
         orientation: ListView.Horizontal
-        height: Style.space(202)
+        height: Style.space(138)
+        interactive: !root.dragging
         cacheBuffer: 0
         clip: true
         model: root.windows
@@ -318,16 +597,19 @@ Item {
           width: panel.tileWidth
           height: list.height
           radius: Style.space(7)
-          color: chosen ? Commons.Color.popups.text : "transparent"
-          opacity: (root.dragging && dragProxy.winData === modelData) ? 0.45 : 1.0
+          color: chosen ? Commons.Color.popups.text : (tileMouse.containsMouse ? "#1affffff" : "transparent")
+          opacity: (root.dragging && dragProxy.winData === modelData) ? 0.35 : 1.0
+
           Rectangle {
             id: previewFrame
             anchors.horizontalCenter: parent.horizontalCenter
-            y: Style.space(9)
-            width: parent.width - Style.space(20)
-            height: Style.space(134)
+            y: Style.space(7)
+            width: parent.width - Style.space(14)
+            height: Style.space(86)
+            radius: Style.space(5)
             color: "#44000000"
             clip: true
+
             ScreencopyView {
               id: preview
               anchors.centerIn: parent
@@ -336,19 +618,21 @@ Item {
               paintCursor: false
               live: true
             }
+
             Image {
               anchors.centerIn: parent
               visible: !preview.hasContent
-              width: Style.space(48); height: width
+              width: Style.space(34); height: width
               source: appIcon.source
             }
+
             Rectangle {
               anchors.top: parent.top
               anchors.right: parent.right
-              anchors.margins: Style.space(6)
-              height: Style.space(20)
-              width: Math.max(Style.space(22), wsBadgeText.implicitWidth + Style.space(10))
-              radius: Style.space(5)
+              anchors.margins: Style.space(4)
+              height: Style.space(18)
+              width: Math.max(Style.space(20), wsBadgeText.implicitWidth + Style.space(8))
+              radius: Style.space(4)
               color: Commons.Color.popups.background
               border.color: Commons.Color.popups.border
               border.width: 1
@@ -356,44 +640,52 @@ Item {
               Label {
                 id: wsBadgeText
                 anchors.centerIn: parent
-                font.pixelSize: Style.font.small
+                font.pixelSize: Style.font.caption
                 font.bold: true
                 text: root.windowWorkspaceLabel(tile.modelData)
               }
             }
           }
+
           Image {
             id: appIcon
             anchors.left: parent.left
-            anchors.leftMargin: Style.space(12)
+            anchors.leftMargin: Style.space(9)
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: (Style.space(59) - height) / 2
-            width: Style.space(30); height: width
+            anchors.bottomMargin: (Style.space(42) - height) / 2
+            width: Style.space(20); height: width
             source: tile.iconPath
           }
+
           Column {
-            anchors.left: parent.left
-            anchors.leftMargin: Style.space(54)
+            anchors.left: appIcon.right
+            anchors.leftMargin: Style.space(7)
             anchors.right: parent.right
-            anchors.rightMargin: Style.space(12)
+            anchors.rightMargin: Style.space(9)
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: (Style.space(59) - height) / 2
+            anchors.bottomMargin: (Style.space(42) - height) / 2
             Label {
               width: parent.width
+              font.pixelSize: Style.font.bodySmall
               font.bold: true
               color: tile.chosen ? Commons.Color.popups.background : Commons.Color.popups.text
               text: tile.appName
             }
             Label {
               width: parent.width
+              font.pixelSize: Style.font.caption
               opacity: 0.78
               color: tile.chosen ? Commons.Color.popups.background : Commons.Color.popups.text
               text: tile.win?.title || ""
             }
           }
+
           MouseArea {
             id: tileMouse
             anchors.fill: parent
+            hoverEnabled: true
+            preventStealing: true
+            cursorShape: root.dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
             property real pressX: 0
             property real pressY: 0
             onPressed: mouse => {
@@ -404,19 +696,22 @@ Item {
             }
             onPositionChanged: mouse => {
               if (!pressed) return
+              var pos = tileMouse.mapToItem(panelRect, mouse.x, mouse.y)
               if (!root.dragging) {
                 var dx = mouse.x - pressX
                 var dy = mouse.y - pressY
-                if (dx * dx + dy * dy < 64) return
-                root.dragging = true
-                root.pinned = true
+                if (dx * dx + dy * dy < 36) return
                 dragProxy.winData = tile.modelData
                 dragProxy.appName = tile.appName
                 dragProxy.iconSource = tile.iconPath
+                dragProxy.x = pos.x - dragProxy.width / 2
+                dragProxy.y = pos.y - dragProxy.height / 2
+                root.dragging = true
+                root.pinned = true
+              } else {
+                dragProxy.x = pos.x - dragProxy.width / 2
+                dragProxy.y = pos.y - dragProxy.height / 2
               }
-              var pos = tileMouse.mapToItem(panelRect, mouse.x, mouse.y)
-              dragProxy.x = pos.x - dragProxy.width / 2
-              dragProxy.y = pos.y - dragProxy.height / 2
             }
             onReleased: {
               if (root.dragging) {
@@ -438,107 +733,8 @@ Item {
         }
       }
 
-      Row {
-        id: targetBar
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: list.bottom
-        anchors.topMargin: Style.space(12)
-        spacing: Style.space(16)
-
-        Repeater {
-          model: root.opened ? root.monitorTargets() : []
-          delegate: Row {
-            id: monGroup
-            required property var modelData
-            spacing: Style.space(6)
-
-            Rectangle {
-              id: monPill
-              height: Style.space(28)
-              width: monLabel.implicitWidth + Style.space(14)
-              radius: Style.space(6)
-              color: monDrop.containsDrag ? Commons.Color.popups.text : "transparent"
-              border.color: Commons.Color.popups.border
-              border.width: 1
-              Label {
-                id: monLabel
-                anchors.centerIn: parent
-                font.pixelSize: Style.font.small
-                font.bold: true
-                color: monDrop.containsDrag ? Commons.Color.popups.background : Commons.Color.popups.text
-                opacity: monDrop.containsDrag ? 1.0 : 0.85
-                text: monGroup.modelData.name
-              }
-              DropArea {
-                id: monDrop
-                anchors.fill: parent
-                onDropped: drop => {
-                  if (drop.source?.winData) {
-                    root.moveWindow(drop.source.winData, monGroup.modelData.activeId, monGroup.modelData.name)
-                  }
-                }
-              }
-              MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                  var win = root.windows[root.selected]
-                  if (win) root.moveWindow(win, monGroup.modelData.activeId, monGroup.modelData.name)
-                }
-              }
-            }
-
-            Repeater {
-              model: monGroup.modelData.slots
-              delegate: Rectangle {
-                id: wsPill
-                required property var modelData
-                readonly property bool isCurrentWinWs: {
-                  var win = root.windows[root.selected]
-                  return win ? root.windowWorkspaceId(win) === modelData.hyprId : false
-                }
-                readonly property bool highlighted: wsDrop.containsDrag || wsMouse.containsMouse
-                height: Style.space(28)
-                width: Math.max(Style.space(28), wsPillLabel.implicitWidth + Style.space(12))
-                radius: Style.space(6)
-                color: highlighted ? Commons.Color.popups.text
-                     : (isCurrentWinWs ? "#33ffffff" : "transparent")
-                border.color: (isCurrentWinWs || modelData.isActive) ? Commons.Color.popups.text : Commons.Color.popups.border
-                border.width: isCurrentWinWs ? Style.space(2) : 1
-                Label {
-                  id: wsPillLabel
-                  anchors.centerIn: parent
-                  font.pixelSize: Style.font.small
-                  font.bold: isCurrentWinWs || modelData.isActive || wsPill.highlighted
-                  color: wsPill.highlighted ? Commons.Color.popups.background : Commons.Color.popups.text
-                  text: wsPill.modelData.label
-                }
-                DropArea {
-                  id: wsDrop
-                  anchors.fill: parent
-                  onDropped: drop => {
-                    if (drop.source?.winData) {
-                      root.moveWindow(drop.source.winData, wsPill.modelData.hyprId, wsPill.modelData.monitorName)
-                    }
-                  }
-                }
-                MouseArea {
-                  id: wsMouse
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: {
-                    var win = root.windows[root.selected]
-                    if (win) root.moveWindow(win, wsPill.modelData.hyprId, wsPill.modelData.monitorName)
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-
       Label {
+        id: hintLabel
         width: parent.width - Style.space(24)
         horizontalAlignment: Text.AlignHCenter
         anchors.horizontalCenter: parent.horizontalCenter
@@ -548,6 +744,7 @@ Item {
         text: root.pinned ? strings.t("hintPinned") : strings.t("hint")
       }
 
+      // Floating miniature preview of the dragged application image
       Rectangle {
         id: dragProxy
         property var winData: null
@@ -555,31 +752,64 @@ Item {
         property string iconSource: ""
         visible: root.dragging
         z: 100
-        width: Math.min(Style.space(200), proxyRow.implicitWidth + Style.space(20))
-        height: Style.space(38)
+        width: Style.space(148)
+        height: Style.space(92)
         radius: Style.space(8)
-        color: Commons.Color.popups.text
-        border.color: Commons.Color.popups.border
-        border.width: 1
+        color: Commons.Color.popups.background
+        border.color: Commons.Color.popups.text
+        border.width: Style.space(2)
         opacity: 0.94
+        clip: true
         Drag.active: root.dragging
         Drag.hotSpot.x: width / 2
         Drag.hotSpot.y: height / 2
-        Row {
-          id: proxyRow
+
+        ScreencopyView {
+          id: dragPreview
           anchors.centerIn: parent
-          spacing: Style.space(8)
-          Image {
-            width: Style.space(20); height: width
+          constraintSize: Qt.size(parent.width - Style.space(4), parent.height - Style.space(4))
+          captureSource: root.dragging && dragProxy.winData?.wayland ? dragProxy.winData.wayland : null
+          paintCursor: false
+          live: true
+        }
+
+        Image {
+          anchors.centerIn: parent
+          visible: !dragPreview.hasContent
+          width: Style.space(34); height: width
+          source: dragProxy.iconSource
+        }
+
+        Rectangle {
+          anchors.left: parent.left
+          anchors.right: parent.right
+          anchors.bottom: parent.bottom
+          height: Style.space(24)
+          color: Commons.Color.popups.text
+          opacity: 0.92
+
+          Row {
             anchors.verticalCenter: parent.verticalCenter
-            source: dragProxy.iconSource
-          }
-          Label {
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.min(implicitWidth, Style.space(148))
-            font.bold: true
-            color: Commons.Color.popups.background
-            text: dragProxy.appName
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: Style.space(6)
+            anchors.rightMargin: Style.space(6)
+            spacing: Style.space(5)
+
+            Image {
+              width: Style.space(14); height: width
+              anchors.verticalCenter: parent.verticalCenter
+              source: dragProxy.iconSource
+            }
+
+            Label {
+              anchors.verticalCenter: parent.verticalCenter
+              width: parent.width - Style.space(20)
+              font.pixelSize: Style.font.bodySmall
+              font.bold: true
+              color: Commons.Color.popups.background
+              text: dragProxy.appName
+            }
           }
         }
       }

@@ -56,7 +56,7 @@
             "https://archlinux.org/news/update-to-ca-certificates-mozilla-31311-1-to-prevent-man-in-the-middle-attacks/",
             "https://archlinux.org/news/update-to-php-8512-andor-php-legacy-8336-to-prevent-remote-code-execution/"
           ],
-          "checkAur": false,
+          "checkAur": true,
           "checkFlatpak": false
         },
         {

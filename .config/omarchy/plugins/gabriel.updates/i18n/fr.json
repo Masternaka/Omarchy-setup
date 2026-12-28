@@ -48,5 +48,15 @@
   "warning": "Des annonces non lues signalent une intervention manuelle. Vérifie si elles concernent ton système avant de continuer.",
   "cancel": "Annuler",
   "proceed": "Continuer la mise à jour",
-  "loadingNews": "Vérification des annonces…"
+  "loadingNews": "Vérification des annonces…",
+  "guardChecking": "Vérification d’AUR Guard…",
+  "guardReady": "AUR Guard · configuré",
+  "guardMissing": "AUR Guard · inactif",
+  "guardHistory": "Historique",
+  "guardHint": "Les recettes AUR sont contrôlées avant compilation.",
+  "guardWarning": "Vérifie la configuration de yay, puis actualise le widget.",
+  "guardLast": "Dernier contrôle · %1\n%2 · %3",
+  "guardAllowed": "autorisé",
+  "guardBlocked": "bloqué",
+  "guardStopped": "Mise à jour système suspendue"
 }
