@@ -1,0 +1,5 @@
+2026/12/28-18:56:13.663 3f2b2 Creating DB /home/gabriel/.config/obsidian/Local Storage/leveldb since it was missing.
+2026/12/28-18:56:13.678 3f2b2 Reusing MANIFEST /home/gabriel/.config/obsidian/Local Storage/leveldb/MANIFEST-000001
+2026/12/28-19:00:06.279 3f2b2 Level-0 table #5: started
+2026/12/28-19:00:06.295 3f2b2 Level-0 table #5: 14245 bytes OK
+2026/12/28-19:00:06.303 3f2b2 Delete type=0 #3
